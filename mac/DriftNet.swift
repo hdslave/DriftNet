@@ -71,10 +71,10 @@ struct Content: View {
         HStack(spacing: 12) {
             Image(systemName: "waveform").font(.system(size: 24, weight: .semibold)).foregroundStyle(mint)
             Text("DriftNet").font(.system(size: 26, weight: .bold))
-            Text("SP-16  /  MAC").font(.system(size: 11, weight: .medium, design: .monospaced)).foregroundStyle(muted)
             Spacer()
             Circle().fill(bridge.receiving && bridge.missingPort == nil ? mint : bridge.running ? .orange : .gray).frame(width: 8, height: 8)
             Text(status).font(.system(size: 13, weight: .medium))
+                .padding(.trailing, 12)
             Button {
                 if bridge.running { bridge.stop() }
                 else if bridge.route.period > 0 { confirmPeriod = true }
