@@ -111,6 +111,7 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
    manually. Other DAW interfaces require an explicit start.
    Auto handles the sampler’s reply as soon as it arrives. Discovery and
    control renewals run separately from audio and the user interface.
+   Each send sets the deadline for the next renewal.
 3. Play a pattern. Look for **Routing**, an increasing **PAIRS** count and
    meter activity on the playing tracks. Each network track is the average
    of its post-fader left and right channels. Master effects and send

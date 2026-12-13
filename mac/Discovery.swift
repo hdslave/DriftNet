@@ -96,7 +96,7 @@ final class Discovery {
         timer.setEventHandler { [weak self] in
             self?.tick(at: ProcessInfo.processInfo.systemUptime)
         }
-        timer.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: .milliseconds(80))
+        scheduleTick()
         reader.resume()
         timer.resume()
     }
@@ -104,6 +104,11 @@ final class Discovery {
     deinit {
         reader.cancel()
         timer.cancel()
+    }
+
+    private func scheduleTick() {
+        let leeway = DispatchTimeInterval.milliseconds(selected == nil ? 80 : 20)
+        timer.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: leeway)
     }
 
     func begin(_ unit: Sampler) {
@@ -123,6 +128,7 @@ final class Discovery {
             }
             selected = nil
             key = nil
+            scheduleTick()
         }
     }
 
@@ -158,6 +164,7 @@ final class Discovery {
                     nextSend = 0
                 } else if parts[1] == "BUSY", parts.count == 3 {
                     selected = nil
+                    scheduleTick()
                     busy(peer)
                 }
             }
@@ -169,6 +176,9 @@ final class Discovery {
         if let peer = selected, now >= nextSend {
             socket.send(key.map { "SPANTE1 PLAY " + $0 } ?? "SPANTE1 SELECT " + peer.id, to: peer)
             nextSend = now + 0.7
+            // An incoming datagram can trigger this send ahead of the
+            // periodic tick. Give the next renewal its own deadline.
+            scheduleTick()
         }
         seen = seen.filter { $0.key == selected || now - $0.value < 4.0 }
         let devices = seen.keys.sorted { ($0.ip, $0.id, $0.port) < ($1.ip, $1.id, $1.port) }
