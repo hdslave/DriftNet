@@ -114,7 +114,7 @@ struct Content: View {
 
     private var input: some View {
         VStack(alignment: .leading, spacing: 10) {
-            caption("01    SPante INPUT")
+            caption("01    SP-16 INPUT")
             Picker("Route", selection: $bridge.route.input) {
                 ForEach(Input.allCases, id: \.self) { input in Text(input.rawValue).tag(input) }
             }.labelsHidden().pickerStyle(.segmented)
@@ -195,7 +195,7 @@ struct Content: View {
             } else if !bridge.message.isEmpty {
                 Text(bridge.message).foregroundStyle(.orange).lineLimit(2)
             } else if bridge.route.mode == .daw && bridge.eligible.isEmpty && !bridge.scanning {
-                Text("For DAW input, install SPante 16 and restart macOS. To listen on speakers or headphones, choose Stereo preview.")
+                Text("For DAW input, install DriftNet SP-16 and restart macOS. To listen on speakers or headphones, choose Stereo preview.")
             } else if bridge.route.mode == .preview && bridge.eligible.isEmpty && !bridge.scanning {
                 Text("Connect a two-channel output or enable your Mac speakers, then click Refresh devices.")
             } else if bridge.running && bridge.route.requestedPeriod != 0 && bridge.meter.quantum != 0 && bridge.route.requestedPeriod != bridge.meter.quantum {
@@ -278,16 +278,16 @@ struct Content: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Record all 16 tracks").font(.title2.bold())
                 Text("1. Connect both devices to the same trusted wired network. Allow local network access on this Mac.")
-                Text("2. Set SPante 16 TRACKS to AUTO in DriftOS under Utility → Audio → Network Audio. In DriftNet, choose DAW · 16 channels and select your SP-16 under Auto. DriftNet selects SPante 16 automatically.")
+                Text("2. Set DriftNet 16 TRACKS (SPante 16 TRACKS in earlier DriftOS builds) to AUTO in DriftOS under Utility → Audio → Network Audio. In DriftNet, choose DAW · 16 channels and select your SP-16 under Auto. DriftNet selects DriftNet SP-16 automatically.")
                 Text("3. Start with 5 ms of reserve. Use 8 or 12 ms if you hear gaps. The reserve is only part of total latency.")
-                Text("4. In your DAW, set 48 kHz and select SPante 16 for Input and your speakers or interface for Output. In FL Studio these controls are under Options → Audio settings. Assign mono inputs 1–16 to separate tracks and arm them.")
+                Text("4. In your DAW, set 48 kHz and select DriftNet SP-16 for Input and your speakers or interface for Output. In FL Studio these controls are under Options → Audio settings. Assign mono inputs 1–16 to separate tracks and arm them.")
                 Text("Listen without a DAW").font(.headline)
                 Text("Choose Stereo preview and a two-channel output, then select your SP-16. Start with low volume and click Start preview. Both sides play the same mix. Stop before changing tracks or returning to DAW mode.")
                 Text("Use Silent test to check the network without sending audio to a DAW or speakers.").foregroundStyle(muted)
                 Text("Open the sampler screen").font(.headline)
                 Text("Turn on Utility → Display → Web Display in DriftOS. Click Web Display in DriftNet and enter the eight-digit code in your browser. Use a trusted network.")
                 HStack {
-                    Text("DriftNet includes the SPante 16 audio device.").foregroundStyle(muted)
+                    Text("DriftNet includes the DriftNet SP-16 audio device.").foregroundStyle(muted)
                     Spacer()
                     Button("Done") { showHelp = false }.keyboardShortcut(.defaultAction)
                 }
@@ -305,7 +305,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var bridge = Bridge(helper: Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spante-rx"))
     var body: some Scene {
-        Window("DriftNet", id: "spante") {
+        Window("DriftNet", id: "driftnet") {
             Content(bridge: bridge)
         }.windowResizability(.contentSize)
     }

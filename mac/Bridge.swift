@@ -35,11 +35,12 @@ struct Endpoint: Hashable, Identifiable {
 }
 
 struct Device: Identifiable, Equatable {
-    static let spanteUID = "com.hdslave.Spante16.device"
+    // The driver UID keeps its original spelling so DAWs and aggregate devices keep finding it.
+    static let driverUID = "com.hdslave.Spante16.device"
     let name: String
     let channels: Int
     let rate: Int
-    let isSPante: Bool
+    let isDriver: Bool
     let isDefault: Bool
     var id: String { name }
     var label: String { "\(name)  ·  \(channels) ch  /  \(rate) Hz" }
@@ -78,13 +79,13 @@ struct Device: Identifiable, Equatable {
         return name?.takeRetainedValue() as String?
     }
 
-    static func table(_ text: String, spanteName: String? = nil, defaultName: String? = nil) -> [Device] {
+    static func table(_ text: String, driverName: String? = nil, defaultName: String? = nil) -> [Device] {
         let devices: [Device] = text.split(separator: "\n").compactMap {
             let row = $0.split(separator: "\t")
             guard row.count == 3, let n = Int(row[0]), let rate = Int(row[1]), n >= 2 else { return nil }
             let name = String(row[2])
             return Device(name: name, channels: n, rate: rate,
-                          isSPante: name == spanteName && n == 16 && rate == 48000,
+                          isDriver: name == driverName && n == 16 && rate == 48000,
                           isDefault: name == defaultName)
         }
         let groups = Dictionary(grouping: devices, by: { $0.name })
@@ -252,14 +253,14 @@ struct FlowActivity {
         route.unit = unit
         // One click for the bundled device. A physical device or a change
         // to the shared buffer always needs an explicit Start.
-        let bundled = devices.contains { $0.name == route.device && $0.isSPante }
+        let bundled = devices.contains { $0.name == route.device && $0.isDriver }
         if route.requestedPeriod == 0 && (route.mode == .silent || (route.mode == .daw && bundled)) { start() }
     }
 
     func chooseDevice() {
         let saved = defaults.string(forKey: route.mode.rawValue) ?? ""
         let candidates = eligible
-        if route.mode == .daw, let bundled = candidates.first(where: { $0.isSPante }) {
+        if route.mode == .daw, let bundled = candidates.first(where: { $0.isDriver }) {
             route.device = bundled.name
         } else if candidates.contains(where: { $0.name == saved }) {
             route.device = saved
@@ -295,7 +296,7 @@ struct FlowActivity {
                 p.waitUntilExit()
                 if p.terminationStatus != 0 { errorText = "CoreAudio device search failed." }
                 devices = Device.table(String(decoding: data, as: UTF8.self),
-                                       spanteName: Device.outputName(forUID: Device.spanteUID),
+                                       driverName: Device.outputName(forUID: Device.driverUID),
                                        defaultName: Device.defaultOutputName())
             } catch { errorText = error.localizedDescription }
             DispatchQueue.main.async { [devices, errorText] in

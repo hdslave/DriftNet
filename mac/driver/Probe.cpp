@@ -45,7 +45,7 @@ int main(int argc, char** argv) {
     assert(input != output);
     CFStringRef name = nullptr;
     read(dev, kAudioObjectPropertyName, name);
-    assert(CFEqual(name, CFSTR("SPante 16")));
+    assert(CFEqual(name, CFSTR("DriftNet SP-16")));
     CFRelease(name);
     CFStringRef uid = nullptr;
     read(dev, kAudioDevicePropertyDeviceUID, uid);
@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
     assert(bytes == sizeof(resolved) && resolved == dev);
     CFStringRef outputName = nullptr;
     read(resolved, kAudioObjectPropertyName, outputName, kAudioObjectPropertyScopeOutput);
-    assert(CFEqual(outputName, CFSTR("SPante 16")));
+    assert(CFEqual(outputName, CFSTR("DriftNet SP-16")));
     CFRelease(outputName);
     CFRelease(uid);
     for (auto stream : {input, output}) {
@@ -121,7 +121,7 @@ int main(int argc, char** argv) {
         cycle.mInputTime = cycle.mOutputTime;
         assert(!api.DoIOOperation(d, dev, input, 200, get, 64, &cycle, received.data(), nullptr));
         assert(received == previous && blocks == 3750);
-        std::printf("PASS  network to SPante 16   %zu complete device callbacks   %zu matching samples\n",
+        std::printf("PASS  network to DriftNet SP-16   %zu complete device callbacks   %zu matching samples\n",
                     blocks, blocks * received.size());
     }
     unsigned long long words = 0;
@@ -164,5 +164,5 @@ int main(int argc, char** argv) {
     CFRelease(types);
     CFRelease(bundle);
     CFRelease(url);
-    std::printf("PASS  SPante 16   48 kHz   %llu matching samples   32–1024 frames   stale slots and restart silent\n", words);
+    std::printf("PASS  DriftNet SP-16   48 kHz   %llu matching samples   32–1024 frames   stale slots and restart silent\n", words);
 }

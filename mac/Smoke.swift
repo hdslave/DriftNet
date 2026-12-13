@@ -37,8 +37,8 @@ import AppKit
     // Check audible preview arguments without starting playback on a real output.
     @MainActor static func checkPreview(_ b: Bridge, settings: UserDefaults) {
         let unit = Sampler(id: "1234567890abcdef", ip: "127.0.0.1", port: 1)
-        let devices = "2\t44100\tTest headphones\n2\t48000\tTest speakers\n16\t48000\tSPante 16\n"
-        b.devices = Device.table(devices, spanteName: "SPante 16", defaultName: "Test speakers")
+        let devices = "2\t44100\tTest headphones\n2\t48000\tTest speakers\n16\t48000\tDriftNet SP-16\n"
+        b.devices = Device.table(devices, driverName: "DriftNet SP-16", defaultName: "Test speakers")
         b.route.mode = .preview
         b.samplers = [unit]
         b.chooseDevice()
@@ -61,9 +61,9 @@ import AppKit
         b.route.previewTrack = 17
         precondition(!b.canStart)
         b.route.previewTrack = 16
-        b.route.device = "SPante 16"
+        b.route.device = "DriftNet SP-16"
         precondition(!b.canStart)
-        b.devices = Device.table(devices, spanteName: "SPante 16", defaultName: "SPante 16")
+        b.devices = Device.table(devices, driverName: "DriftNet SP-16", defaultName: "DriftNet SP-16")
         b.chooseDevice()
         precondition(b.route.device.isEmpty && !b.canStart)
         settings.set("Test headphones", forKey: Mode.preview.rawValue)
@@ -72,7 +72,7 @@ import AppKit
         b.route.mode = .daw
         b.chooseDevice()
         let daw = b.route.arguments(devices: b.devices)!
-        precondition(b.route.device == "SPante 16" && daw.contains("--multichannel") &&
+        precondition(b.route.device == "DriftNet SP-16" && daw.contains("--multichannel") &&
                      !daw.contains("--track") && !daw.contains("--preview") && daw.contains("--device-frames"))
         b.route.mode = .silent
         b.chooseDevice()
@@ -118,27 +118,27 @@ import AppKit
         let helper = home.appendingPathComponent("out/DriftNet.app/Contents/MacOS/spante-rx")
         let b = Bridge(helper: helper, defaults: settings, local: true)
         checkPreview(b, settings: settings)
-        let table = "16\t48000\tSpante 16\n16\t48000\tSPante 16\n"
-        for name in ["Spante 16", "SPante 16"] {
-            b.devices = Device.table(table, spanteName: name)
+        let table = "16\t48000\tSpante 16\n16\t48000\tSPante 16\n16\t48000\tDriftNet SP-16\n"
+        for name in ["Spante 16", "SPante 16", "DriftNet SP-16"] {
+            b.devices = Device.table(table, driverName: name)
             b.chooseDevice()
-            precondition(b.route.device == name && b.devices.filter(\.isSPante).count == 1)
+            precondition(b.route.device == name && b.devices.filter(\.isDriver).count == 1)
             var testRoute = b.route
             testRoute.input = .manual
             let args = testRoute.arguments(devices: b.devices)!
             precondition(args[args.firstIndex(of: "--device")! + 1] == name)
         }
-        b.devices = Device.table("32\t96000\tSPante 16\n16\t48000\tSpante 16\n", spanteName: "Spante 16")
+        b.devices = Device.table("32\t96000\tDriftNet SP-16\n16\t48000\tSpante 16\n", driverName: "Spante 16")
         b.chooseDevice()
         precondition(b.route.device == "Spante 16")
-        for unknown in [Device.table(table), Device.table(table + table, spanteName: "SPante 16"),
-                        Device.table("16\t44100\tSPante 16\n", spanteName: "SPante 16"),
-                        Device.table("32\t48000\tSPante 16\n", spanteName: "SPante 16")] {
+        for unknown in [Device.table(table), Device.table(table + table, driverName: "DriftNet SP-16"),
+                        Device.table("16\t44100\tDriftNet SP-16\n", driverName: "DriftNet SP-16"),
+                        Device.table("32\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")] {
             b.devices = unknown
             b.chooseDevice()
             precondition(b.route.device.isEmpty)
         }
-        print("PASS — current and legacy SPante 16 names, exact output and format selection")
+        print("PASS — current DriftNet SP-16 and legacy SPante 16 names, exact output and format selection")
         let sender = ControlPort(port: 0, local: true)!
         let other = ControlPort(port: 0, local: true)!
         let mac = Sampler(id: "", ip: "127.0.0.1", port: ControlPort.service)
