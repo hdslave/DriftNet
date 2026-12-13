@@ -195,7 +195,7 @@ struct Content: View {
             } else if !bridge.message.isEmpty {
                 Text(bridge.message).foregroundStyle(.orange).lineLimit(2)
             } else if bridge.route.mode == .daw && bridge.eligible.isEmpty && !bridge.scanning {
-                Text("For DAW input, install DriftNet SP-16 and restart macOS. To listen on speakers or headphones, choose Stereo preview.")
+                Text("For DAW input, run the DriftNet installer and restart macOS to load DriftNet SP-16. To listen on speakers or headphones, choose Stereo preview.")
             } else if bridge.route.mode == .preview && bridge.eligible.isEmpty && !bridge.scanning {
                 Text("Connect a two-channel output or enable your Mac speakers, then click Refresh devices.")
             } else if bridge.running && bridge.route.requestedPeriod != 0 && bridge.meter.quantum != 0 && bridge.route.requestedPeriod != bridge.meter.quantum {
@@ -275,24 +275,52 @@ struct Content: View {
             Text("This may affect other apps and remain in effect after you stop. Choose Current to leave it unchanged.")
         }
         .sheet(isPresented: $showHelp) {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Record all 16 tracks").font(.title2.bold())
-                Text("1. Connect both devices to the same trusted wired network. Allow local network access on this Mac.")
-                Text("2. Set DriftNet 16 TRACKS (SPante 16 TRACKS in earlier DriftOS builds) to AUTO in DriftOS under Utility → Audio → Network Audio. In DriftNet, choose DAW · 16 channels and select your SP-16 under Auto. DriftNet selects DriftNet SP-16 automatically.")
-                Text("3. Start with 5 ms of reserve. Use 8 or 12 ms if you hear gaps. The reserve is only part of total latency.")
-                Text("4. In your DAW, set 48 kHz and select DriftNet SP-16 for Input and your speakers or interface for Output. In FL Studio these controls are under Options → Audio settings. Assign mono inputs 1–16 to separate tracks and arm them.")
-                Text("Listen without a DAW").font(.headline)
-                Text("Choose Stereo preview and a two-channel output, then select your SP-16. Start with low volume and click Start preview. Both sides play the same mix. Stop before changing tracks or returning to DAW mode.")
-                Text("Use Silent test to check the network without sending audio to a DAW or speakers.").foregroundStyle(muted)
-                Text("Open the sampler screen").font(.headline)
-                Text("Turn on Utility → Display → Web Display in DriftOS. Click Web Display in DriftNet and enter the eight-digit code in your browser. Use a trusted network.")
-                HStack {
-                    Text("DriftNet includes the DriftNet SP-16 audio device.").foregroundStyle(muted)
-                    Spacer()
-                    Button("Done") { showHelp = false }.keyboardShortcut(.defaultAction)
-                }
-            }.padding(26).frame(width: 485).fixedSize(horizontal: false, vertical: true)
+            RoutingGuide(deviceName: bridge.devices.first(where: \.isDriver)?.name ?? "DriftNet SP-16")
         }
+    }
+}
+
+struct RoutingGuide: View {
+    let deviceName: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Routing guide").font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Record all 16 tracks").font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and set **DriftNet 16 TRACKS** to **AUTO** (called **SPante 16 TRACKS** on older builds). Allow DriftNet local network access if asked.")
+                    Text("2. In DriftNet, choose **DAW · 16 channels** and confirm **\(deviceName)** as the output. Start with **5 ms** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
+                    Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
+                    Text("4. Assign mono inputs 1–16 to separate mono tracks and arm them. Play the SP-16 and check that the matching DAW meters move.")
+
+                    Text("DAWs with one device selector").font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("In **Audio MIDI Setup**, create an **Aggregate Device** at **48 kHz** with **\(deviceName)** and your monitoring device. Select it in the DAW, check which mono inputs belong to **\(deviceName)** and send the master mix to the physical outputs. Keep DriftNet’s output on **\(deviceName)**.")
+
+                    Text("Listen without a DAW").font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Choose **Stereo preview**, pick a stereo output and select your SP-16. Lower the volume and click **Start preview**. Click **Stop** before changing tracks or modes. Use **Silent test** to check the stream without sound.")
+
+                    Text("Open the sampler screen").font(.headline)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Turn on Utility → Display → **Web Display** in DriftOS. Click **Web Display** in DriftNet and enter the eight-digit code in your browser.")
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.trailing, 12)
+            }
+            .frame(height: 515)
+            HStack {
+                Link("Full Mac setup guide", destination: URL(string: "https://github.com/hdslave/DriftNet/blob/main/mac/README.md#connect-and-record")!)
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(26)
+        .frame(width: 545)
     }
 }
 

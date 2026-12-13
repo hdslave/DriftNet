@@ -38,10 +38,11 @@ display and controls use plain HTTP. See the [display guide](mac/README.md#open-
 3. In DriftNet, select the SP-16 under **Auto**. The app opens **DriftNet SP-16**
    and starts the stream. Check the 16 meters. Use **Silent test** to check
    a stereo device without playing audio. Stop before switching modes.
-4. Set the DAW to 48 kHz. Choose **DriftNet SP-16** as its input and your usual
-   audio interface for output. Assign mono inputs 1–16 to 16 tracks in
-   numerical order and arm them. Keep the receiver running while recording.
-   Never route the DAW mix back into DriftNet SP-16.
+4. Set the DAW to **48 kHz**. Choose **DriftNet SP-16** as the input and your
+   speakers or audio interface as the output. If your DAW has one device
+   selector, [set up an Aggregate Device](mac/README.md#one-audio-device-selector).
+   Assign a different DriftNet SP-16 mono input to each track, arm them and keep
+   DriftNet open while recording. Route the master mix to the physical output.
 
 Start with a 5 ms receive reserve and leave the device buffer at **Current**.
 Try 128 or 64 frames, then 4 ms, only after a clean test with all tracks active.

@@ -1,4 +1,4 @@
-# DriftNet for Mac · 0.3.6
+# DriftNet for Mac · 0.3.7
 
 DriftNet receives 16 mono tracks from a TORAIZ SP-16 running DriftOS.
 DriftNet uses the **SPante** network audio protocol. **DriftNet SP-16** is the
@@ -22,14 +22,12 @@ feed one Mac in Auto mode.
   adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery.
   Audio is unencrypted. Any local peer that completes the handshake can
   request it. Use **OFF** on shared networks.
-- The driver fix was tested in software and FL Studio opened the patched
-  device input at 48 kHz on macOS. Test a physical SP-16 recording
-  before a session.
+- Make a short test recording with your SP-16 before a session.
 
 ## Install once
 
-1. Download **DriftNet-0.3.6-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.3.6 release](https://github.com/hdslave/DriftNet/releases/tag/v0.3.6).
+1. Download **DriftNet-0.3.7-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.3.7 release](https://github.com/hdslave/DriftNet/releases/tag/v0.3.7).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -38,7 +36,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.3.6-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.3.7-macOS-arm64.pkg
    ```
 
 3. Save your work and quit DriftNet and other audio apps. If you are
@@ -115,34 +113,34 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
    meter activity on the playing tracks. Each network track is the average
    of its post-fader left and right channels. Master effects and send
    returns are excluded. Global mute affects all tracks.
-4. In your DAW select **DriftNet SP-16** as the **input**, and your physical
-   interface or headphones as the **output**. Set the session to **48 kHz**.
-   Grant the DAW audio input access if prompted. Never route a DAW master
-   or monitor mix back to DriftNet SP-16. Other apps playing to this virtual
-   device can enter the recording.
-5. Create 16 mono audio tracks. Set track 1 to mono input 1, track 2 to
-   mono input 2 and continue through input 16. Enable each mono input in
-   the DAW settings if necessary. Arm the tracks and leave DriftNet open.
+4. In your DAW’s audio settings, set the project or device sample rate to
+   **48 kHz**. With separate selectors, choose **DriftNet SP-16** for **input**
+   and your speakers or audio interface for **output**. If your DAW has one
+   device selector, [set up an Aggregate Device](#one-audio-device-selector).
+   Grant the DAW audio input access if prompted. Route the master mix to the
+   physical output to keep DAW playback out of the recording.
+5. Create 16 mono audio tracks and assign one DriftNet SP-16 input to each in
+   order. With DriftNet SP-16 as the direct input, these are inputs **1–16**.
+   With an aggregate, check the assigned input numbers in Audio MIDI Setup.
+   Enable the mono inputs in the DAW if needed, then arm the tracks and
+   leave DriftNet open.
 6. Solo one SP-16 track at a time and check the matching DAW meter. Play
    all 16 for a minute, make a short recording and check it before a take.
    Click **Stop** in DriftNet when finished. After a reboot or address change,
    select the SP-16 again.
 
-If your DAW has a single device selector, use **Audio MIDI Setup → Audio
-Devices → + → Create Aggregate Device**. Include DriftNet SP-16 and your
-monitoring interface. Match both sample rates to 48 kHz, choose a reliable
-clock source and configure drift correction for the unsynchronized devices
-using [Apple’s aggregate settings guide](https://support.apple.com/guide/audio-midi-setup/ams094c7edb4/mac).
-Select the aggregate in the DAW. Check its input numbering and route the
-master to the physical output pair. Leave DriftNet on **DriftNet SP-16**.
+### One audio device selector
 
-### FL Studio on Mac
+1. In **Audio MIDI Setup → Audio Devices**, click **+ → Create Aggregate
+   Device**. Include **DriftNet SP-16** and the device you listen through.
+2. Set both devices to **48 kHz**. Choose a clock source and enable drift
+   correction for the unsynchronized device. Check the channel ranges shown
+   in the aggregate. They depend on the order of its devices.
+3. Select the aggregate in your DAW. Assign each track to one of the 16
+   DriftNet SP-16 inputs and route the master mix to the physical output
+   pair. Keep DriftNet’s output set to **DriftNet SP-16**.
 
-In [Options → Audio settings](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/envsettings_audio.htm),
-set **Output** to your speakers or audio interface, **Input** to **DriftNet SP-16**
-and **Sample rate** to **48000 Hz**. On Apple silicon, start with a 128-sample
-buffer. Choose a different mono input on each Mixer insert, from 1 through 16.
-Leave the Master routed to the physical output.
+See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/102171).
 
 ## Troubleshooting
 
@@ -153,7 +151,7 @@ Leave the Master routed to the physical output.
 | Browser cannot pair | Disconnect the previous tab and use the current eight-digit code. If the IP changed, open Web Display again. |
 | **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a unit with the system DHCP client available it can add a temporary wired address. Without a working DHCP path both devices need usable addresses on the same subnet. |
 | **DriftNet SP-16** missing | Restart the Mac after installing and click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
-| FL Studio reports that 48000 Hz could not be set or disables input | Install DriftNet **0.3.6 or later** over the old copy and restart the Mac to load the updated driver. Reselect **DriftNet SP-16** as **Input**. Keep the rate at 48000 Hz. |
+| The DAW rejects 48 kHz or disables the input | If you’re on a version before **0.3.6**, install the latest DriftNet and restart the Mac to load the updated driver. Set the DAW and monitoring device to **48 kHz**, then reselect **DriftNet SP-16** as input. If you use an aggregate, check its devices in Audio MIDI Setup and reselect it in the DAW. |
 | Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check mono input numbering. Stop **Silent test** or **Stereo preview** and select **DAW · 16 channels** before recording. |
 | Tracks 1–8 or 9–16 missing | Check UDP 5004 for tracks 1–8 and UDP 5006 for tracks 9–16. DriftNet keeps the other eight tracks playing. When the connection returns, check that the warning clears and all playing tracks show meter activity. |
 | Cannot connect or port busy | Quit duplicate receivers and stop any other Mac using this unit. Allow four seconds for an abandoned session to expire. If both audio ports stay silent for seven seconds, select the unit again. |
@@ -215,7 +213,7 @@ any aggregate you created for DriftNet SP-16 in Audio MIDI Setup if no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.3.6. The pinned SPante receiver
+- DriftNet and its driver are version 0.3.7. The pinned SPante receiver
   remains at 0.3.4. The build checks it against its own Cargo metadata.
 - The display check requests only the root page on TCP 8080. It rejects
   redirects and unexpected pages. It never attempts pairing or requests frames.
