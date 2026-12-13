@@ -1,0 +1,16 @@
+# Temporary: build and test main as a baseline on macOS. Not merged.
+name: verify-main
+on:
+  push:
+    branches: [ci/verify-main]
+jobs:
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build, probe and package
+        run: mac/build.sh
+      - name: Silent loopback test
+        run: mac/test.sh 5
