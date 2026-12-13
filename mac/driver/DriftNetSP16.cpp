@@ -1,5 +1,5 @@
 // MIT OR Apache-2.0
-// SPante 16 is a fixed-format CoreAudio loopback endpoint. All network,
+// DriftNet SP-16 is a fixed-format CoreAudio loopback endpoint. All network,
 // conversion and user-interface work stays in the separate application.
 #include <CoreAudio/AudioServerPlugIn.h>
 #include <CoreFoundation/CFPlugInCOM.h>
@@ -100,6 +100,8 @@ struct Reply {
     }
 };
 
+// Installed identifiers keep their original spelling so upgrades replace the same bundle and
+// DAW projects and aggregate devices still find the device by UID.
 CFStringRef uid() { return CFSTR("com.hdslave.Spante16.device"); }
 
 OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier, Reply r) {
@@ -116,11 +118,11 @@ OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier,
         case kAudioObjectPropertyClass: return r.number(stream ? UInt32(kAudioStreamClassID) :
             obj == device ? UInt32(kAudioDeviceClassID) : UInt32(kAudioPlugInClassID));
         case kAudioObjectPropertyOwner: return r.number(stream ? device : obj == device ? plugin : kAudioObjectUnknown);
-        case kAudioObjectPropertyManufacturer: return r.text(CFSTR("SPante"));
+        case kAudioObjectPropertyManufacturer: return r.text(CFSTR("DriftNet"));
         case kAudioObjectPropertyName:
-            if (obj == input) return r.text(CFSTR("SPante tracks"));
-            if (obj == output) return r.text(CFSTR("SPante send"));
-            return r.text(CFSTR("SPante 16"));
+            if (obj == input) return r.text(CFSTR("DriftNet SP-16 tracks"));
+            if (obj == output) return r.text(CFSTR("DriftNet SP-16 send"));
+            return r.text(CFSTR("DriftNet SP-16"));
         case kAudioObjectPropertyCustomPropertyInfoList: return r.ids({});
         case kAudioObjectPropertyOwnedObjects:
             if (obj == plugin) return r.ids({device});
@@ -316,6 +318,6 @@ auto* table = &api;
 Driver instance = &table;
 } // namespace
 
-extern "C" __attribute__((visibility("default"))) void* SpanteCreate(CFAllocatorRef, CFUUIDRef type) {
+extern "C" __attribute__((visibility("default"))) void* DriftNetCreate(CFAllocatorRef, CFUUIDRef type) {
     return type && CFEqual(type, kAudioServerPlugInTypeUUID) ? instance : nullptr;
 }

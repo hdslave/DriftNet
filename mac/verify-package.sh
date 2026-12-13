@@ -25,7 +25,7 @@ driver='Library/Audio/Plug-Ins/HAL/Spante16.driver/Contents/'
 allowed={app+'MacOS/spante-rx'}
 for prefix, name, executable, identifier in (
     (app, 'DriftNet', 'DriftNet', 'com.hdslave.Spante'),
-    (driver, 'SPante 16', 'Spante16', 'com.hdslave.Spante16'),
+    (driver, 'DriftNet SP-16', 'Spante16', 'com.hdslave.Spante16'),
 ):
     allowed.add(prefix+'MacOS/'+executable)
     allowed.update({prefix+'Info.plist',prefix+'_CodeSignature/CodeResources'})

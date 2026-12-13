@@ -3,7 +3,7 @@
 Record all 16 tracks from a TORAIZ SP-16 on a Mac over wired Ethernet.
 DriftNet finds the sampler and receives audio over the
 [SPante protocol](https://github.com/hdslave/SPante). One installer includes
-DriftNet and the **SPante 16** CoreAudio device for your DAW.
+DriftNet and the **DriftNet SP-16** CoreAudio device for your DAW.
 
 **[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
 
@@ -33,15 +33,15 @@ display and controls use plain HTTP. See the [display guide](mac/README.md#open-
    Open **DriftNet** from Applications. Allow local network access.
 2. Connect the SP-16 and Mac to the same trusted LAN. Wired Ethernet
    is recommended for both. Use a [DriftOS](https://github.com/hdslave/DriftOS)
-   build with SPante Auto support. **UTILITY → AUDIO → NETWORK AUDIO**
+   build with DriftNet Auto support. **UTILITY → AUDIO → NETWORK AUDIO**
    defaults to **AUTO**. The SP-16 advertises itself without sending audio.
-3. In DriftNet, select the SP-16 under **Auto**. The app opens **SPante 16**
+3. In DriftNet, select the SP-16 under **Auto**. The app opens **DriftNet SP-16**
    and starts the stream. Check the 16 meters. Use **Silent test** to check
    a stereo device without playing audio. Stop before switching modes.
-4. Set the DAW to 48 kHz. Choose **SPante 16** as its input and your usual
+4. Set the DAW to 48 kHz. Choose **DriftNet SP-16** as its input and your usual
    audio interface for output. Assign mono inputs 1–16 to 16 tracks in
    numerical order and arm them. Keep the receiver running while recording.
-   Never route the DAW mix back into SPante 16.
+   Never route the DAW mix back into DriftNet SP-16.
 
 Start with a 5 ms receive reserve and leave the device buffer at **Current**.
 Try 128 or 64 frames, then 4 ms, only after a clean test with all tracks active.

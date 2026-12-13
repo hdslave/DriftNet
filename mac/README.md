@@ -1,17 +1,18 @@
 # DriftNet for Mac · 0.3.6
 
 DriftNet receives 16 mono tracks from a TORAIZ SP-16 running DriftOS.
-**SPante** is the network audio protocol. **SPante 16** is the CoreAudio
-device that DriftNet installs for your DAW. One SP-16 can feed one Mac
-in Auto mode.
+DriftNet uses the **SPante** network audio protocol. **DriftNet SP-16** is the
+CoreAudio device that DriftNet installs for your DAW. DriftNet 0.3.6 and
+earlier name it **SPante 16** (**Spante 16** through 0.3.3). One SP-16 can
+feed one Mac in Auto mode.
 
 ## Before installing
 
 - Use an **Apple silicon Mac with macOS 14 or newer** for the downloadable
   package. Check **Apple menu → About This Mac**. The package is arm64.
-- Use a [DriftOS build with SPante Auto](https://github.com/hdslave/DriftOS)
-  on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → SPante 16 TRACKS**.
-  Earlier DriftOS builds show **SPANTE 16 TRACKS** in all caps.
+- Use a [DriftOS build with DriftNet Auto](https://github.com/hdslave/DriftOS)
+  on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → DriftNet 16 TRACKS**.
+  Earlier DriftOS builds show **SPante 16 TRACKS** or **SPANTE 16 TRACKS**.
   If the row is absent, the sampler build lacks this feature. Installing
   the Mac package does not change your sampler. Stock SP-16 software
   cannot send these streams. For recovery after long mixer stalls, use
@@ -22,7 +23,7 @@ in Auto mode.
   Audio is unencrypted. Any local peer that completes the handshake can
   request it. Use **OFF** on shared networks.
 - The driver fix was tested in software and FL Studio opened the patched
-  SPante 16 input at 48 kHz on macOS. Test a physical SP-16 recording
+  device input at 48 kHz on macOS. Test a physical SP-16 recording
   before a session.
 
 ## Install once
@@ -48,17 +49,19 @@ in Auto mode.
    proceed if you trust the source and your Mac permits it. Keep system
    protections enabled. See [Apple’s guidance on downloaded apps](https://support.apple.com/en-us/102445).
 4. Restart macOS once. In **Applications → Utilities → Audio MIDI Setup**,
-   open the Audio Devices window and check for **SPante 16** with 16 input
+   open the Audio Devices window and check for **DriftNet SP-16** with 16 input
    and 16 output channels at 48,000 Hz. Leave your usual speakers or audio
    interface as the Mac output. When updating, check the selected DAW
-   input and channel assignments before recording. Keep only one receiver
+   input and channel assignments before recording. A DAW that remembers
+   devices by name may need **DriftNet SP-16** selected again after an
+   update from a version that showed **SPante 16**. Keep only one receiver
    running at a time.
 
 ## Preview on speakers or headphones
 
 You can listen without a DAW or the virtual audio device.
 
-1. Connect both devices to the same trusted network. Set **SPante 16 TRACKS**
+1. Connect both devices to the same trusted network. Set **DriftNet 16 TRACKS**
    to **AUTO** on the SP-16. In DriftNet, choose **Stereo preview** before
    selecting the sampler.
 2. Check the two-channel output. DriftNet remembers your last preview
@@ -98,11 +101,11 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
 ## Connect and record
 
 1. Plug the SP-16 and Mac into the same router or switch. On the sampler,
-   leave **SPante 16 TRACKS** on **AUTO**. **DESTINATION** should show
+   leave **DriftNet 16 TRACKS** on **AUTO**. **DESTINATION** should show
    **DISCOVERABLE** when ready. A unit with no usable IP address can take
    a few extra seconds while it requests one.
 2. Open **Applications → DriftNet**. Allow local network access if prompted.
-   Keep **DAW · 16 channels**, **SPante 16**, **5 ms** reserve and **Current**
+   Keep **DAW · 16 channels**, **DriftNet SP-16**, **5 ms** reserve and **Current**
    device buffer. Under **Auto**, choose the SP-16. Selecting it starts the
    stream. With a manually chosen output or buffer, press **Start routing**.
    DriftNet identifies the bundled device by its CoreAudio ID. If the ID
@@ -112,10 +115,10 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
    meter activity on the playing tracks. Each network track is the average
    of its post-fader left and right channels. Master effects and send
    returns are excluded. Global mute affects all tracks.
-4. In your DAW select **SPante 16** as the **input**, and your physical
+4. In your DAW select **DriftNet SP-16** as the **input**, and your physical
    interface or headphones as the **output**. Set the session to **48 kHz**.
    Grant the DAW audio input access if prompted. Never route a DAW master
-   or monitor mix back to SPante 16. Other apps playing to this virtual
+   or monitor mix back to DriftNet SP-16. Other apps playing to this virtual
    device can enter the recording.
 5. Create 16 mono audio tracks. Set track 1 to mono input 1, track 2 to
    mono input 2 and continue through input 16. Enable each mono input in
@@ -126,17 +129,17 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
    select the SP-16 again.
 
 If your DAW has a single device selector, use **Audio MIDI Setup → Audio
-Devices → + → Create Aggregate Device**. Include SPante 16 and your
+Devices → + → Create Aggregate Device**. Include DriftNet SP-16 and your
 monitoring interface. Match both sample rates to 48 kHz, choose a reliable
 clock source and configure drift correction for the unsynchronized devices
 using [Apple’s aggregate settings guide](https://support.apple.com/guide/audio-midi-setup/ams094c7edb4/mac).
 Select the aggregate in the DAW. Check its input numbering and route the
-master to the physical output pair. Leave DriftNet on **SPante 16**.
+master to the physical output pair. Leave DriftNet on **DriftNet SP-16**.
 
 ### FL Studio on Mac
 
 In [Options → Audio settings](https://www.image-line.com/fl-studio-learning-content/fl-studio-online-manual/html/envsettings_audio.htm),
-set **Output** to your speakers or audio interface, **Input** to **SPante 16**
+set **Output** to your speakers or audio interface, **Input** to **DriftNet SP-16**
 and **Sample rate** to **48000 Hz**. On Apple silicon, start with a 128-sample
 buffer. Choose a different mono input on each Mixer insert, from 1 through 16.
 Leave the Master routed to the physical output.
@@ -149,12 +152,12 @@ Leave the Master routed to the physical output.
 | Web Display won’t open | Check **WEB DISPLAY** is on and enter the current **BROWSER ADDRESS**. Check TCP 8080 on the trusted LAN. **WAITING FOR ETHERNET** means the sampler needs an IPv4 address. If the setting is absent, update DriftOS. |
 | Browser cannot pair | Disconnect the previous tab and use the current eight-digit code. If the IP changed, open Web Display again. |
 | **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a unit with the system DHCP client available it can add a temporary wired address. Without a working DHCP path both devices need usable addresses on the same subnet. |
-| **SPante 16** missing | Restart the Mac after installing and click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
-| FL Studio reports that 48000 Hz could not be set or disables input | Install DriftNet **0.3.6 or later** over the old copy and restart the Mac to load the updated driver. Reselect **SPante 16** as **Input**. Keep the rate at 48000 Hz. |
+| **DriftNet SP-16** missing | Restart the Mac after installing and click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
+| FL Studio reports that 48000 Hz could not be set or disables input | Install DriftNet **0.3.6 or later** over the old copy and restart the Mac to load the updated driver. Reselect **DriftNet SP-16** as **Input**. Keep the rate at 48000 Hz. |
 | Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check mono input numbering. Stop **Silent test** or **Stereo preview** and select **DAW · 16 channels** before recording. |
 | Tracks 1–8 or 9–16 missing | Check UDP 5004 for tracks 1–8 and UDP 5006 for tracks 9–16. DriftNet keeps the other eight tracks playing. When the connection returns, check that the warning clears and all playing tracks show meter activity. |
 | Cannot connect or port busy | Quit duplicate receivers and stop any other Mac using this unit. Allow four seconds for an abandoned session to expire. If both audio ports stay silent for seven seconds, select the unit again. |
-| No way to change the sampler setting | A `spante=` launch override locks the DriftOS setting. Remove it from the launch configuration to restore menu control. |
+| No way to change the sampler setting | A `driftnet=` launch override (`spante=` in earlier DriftOS builds) locks the DriftOS setting. Remove it from the launch configuration to restore menu control. |
 | Gaps or increasing counters | Use wired Ethernet, close unnecessary workloads and increase the reserve. Check the timing section below. |
 
 If only discovery is blocked, choose **Mac IP** in DriftNet. Select the Mac’s
@@ -201,14 +204,14 @@ clear the counters. See the
 | Installed item | Purpose |
 | --- | --- |
 | `/Applications/DriftNet.app` | Native receiver with an embedded helper that runs while connected. |
-| `/Library/Audio/Plug-Ins/HAL/Spante16.driver` | The shared SPante 16 CoreAudio device. Networking stays in the receiver. |
+| `/Library/Audio/Plug-Ins/HAL/Spante16.driver` | The shared DriftNet SP-16 CoreAudio device. The file keeps its original name so upgrades replace it. Networking stays in the receiver. |
 
 No third-party audio router or login service is needed. The package has
 no installation scripts that restart audio or change the default device.
 To uninstall, quit DriftNet and all audio apps. In Finder use **Go → Go to
 Folder** to locate the two paths above. Move only those two items to the
 Trash, approve the driver removal if prompted, and restart the Mac. Remove
-any aggregate you created for SPante 16 in Audio MIDI Setup if no longer needed.
+any aggregate you created for DriftNet SP-16 in Audio MIDI Setup if no longer needed.
 
 ## Developer checks
 

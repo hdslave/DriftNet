@@ -4,7 +4,7 @@
 <dict>
  <key>CFBundleExecutable</key><string>Spante16</string>
  <key>CFBundleIdentifier</key><string>com.hdslave.Spante16</string>
- <key>CFBundleName</key><string>SPante 16</string>
+ <key>CFBundleName</key><string>DriftNet SP-16</string>
  <key>CFBundlePackageType</key><string>BNDL</string>
  <key>CFBundleShortVersionString</key><string>0.3.6</string>
  <key>CFBundleVersion</key><string>10</string>
@@ -12,7 +12,7 @@
  <key>CFPlugInDynamicRegistration</key><string>NO</string>
  <key>CFPlugInFactories</key>
  <dict>
-   <key>CC1B72ED-BFD0-4170-A39F-C2B868DF287A</key><string>SpanteCreate</string>
+   <key>CC1B72ED-BFD0-4170-A39F-C2B868DF287A</key><string>DriftNetCreate</string>
  </dict>
  <key>CFPlugInTypes</key>
  <dict>
