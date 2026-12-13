@@ -67,8 +67,9 @@ You can listen without a DAW or the virtual audio device.
    after connecting a new output.
 3. Choose **All tracks** or a single track under **Listen**. Turn the volume
    down, select your SP-16 under **Auto** and click **Start preview**. The
-   receiver averages the 16 mono tracks and plays the same mix on both
-   sides. A single track plays at its original level and can be louder.
+   receiver plays the same mono mix on both sides. **All tracks** sums the
+   tracks at one-quarter level and gently limits loud peaks. A single track
+   plays at its original level and can be louder. The mix affects preview only.
 4. Click **Stop** before changing tracks or outputs. For recording, switch
    to **DAW · 16 channels** and check the device before starting again.
    Preview uses the output's current buffer and leaves the DAW buffer

@@ -48,7 +48,8 @@ import AppKit
         precondition(b.canStart && !b.running)
         b.route.period = 128
         let mix = b.route.arguments(devices: b.devices)!
-        precondition(mix.contains("--live") && mix.contains("--device-exact") && mix.contains("--meters"))
+        precondition(mix.contains("--live") && mix.contains("--device-exact") && mix.contains("--meters") &&
+                     mix.contains("--preview"))
         precondition(mix[mix.firstIndex(of: "--device")! + 1] == "Test speakers")
         precondition(mix[mix.firstIndex(of: "--source")! + 1] == unit.ip)
         precondition(!mix.contains("--silent") && !mix.contains("--multichannel") &&
@@ -72,11 +73,11 @@ import AppKit
         b.chooseDevice()
         let daw = b.route.arguments(devices: b.devices)!
         precondition(b.route.device == "SPante 16" && daw.contains("--multichannel") &&
-                     !daw.contains("--track") && daw.contains("--device-frames"))
+                     !daw.contains("--track") && !daw.contains("--preview") && daw.contains("--device-frames"))
         b.route.mode = .silent
         b.chooseDevice()
         let silent = b.route.arguments(devices: b.devices)!
-        precondition(silent.contains("--silent") && !silent.contains("--track"))
+        precondition(silent.contains("--silent") && !silent.contains("--track") && !silent.contains("--preview"))
         b.route = Route()
         b.devices = []
         b.samplers = []

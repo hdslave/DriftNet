@@ -150,8 +150,8 @@ struct Route {
         case .daw: args.append("--multichannel")
         case .silent: args.append("--silent")
         case .preview:
-            // On a stereo device the receiver averages all 16 tracks by default.
             guard (0...16).contains(previewTrack) else { return nil }
+            args.append("--preview")
             if previewTrack > 0 { args += ["--track", String(previewTrack)] }
         }
         if multicast { args += ["--interface", ip] }
