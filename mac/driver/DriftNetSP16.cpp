@@ -292,21 +292,37 @@ OSStatus transfer(Driver, ID id, ID stream, UInt32, UInt32 op, UInt32 count, con
     const auto stamp = static_cast<SInt64>(std::llround(pos));
     const auto current = epoch.load();
     const bool enabled = users.load() && (write ? activeOut : activeIn).load();
-    if (!write) std::memset(buffer, 0, size_t(count) * stride);
-    if (!enabled) return noErr;
+    if (!enabled) {
+        if (!write) std::memset(buffer, 0, size_t(count) * stride);
+        return noErr;
+    }
+    if (write) {
+        for (UInt32 i = 0; i < count; ++i) {
+            const auto at = stamp + i;
+            auto& f = ring[UInt64(at) & (capacity - 1)];
+            if (f.busy.test_and_set(std::memory_order_acquire)) continue;
+            f.epoch = current;
+            f.sample = at;
+            std::memcpy(f.audio, data + channels * i, stride);
+            f.busy.clear(std::memory_order_release);
+        }
+        return noErr;
+    }
+    // On input, write each frame once. Only a missing or busy slot needs
+    // silence. Clear contiguous gaps together, including silent callbacks.
+    UInt32 gap = 0;
     for (UInt32 i = 0; i < count; ++i) {
         const auto at = stamp + i;
         auto& f = ring[UInt64(at) & (capacity - 1)];
         if (f.busy.test_and_set(std::memory_order_acquire)) continue;
-        if (write) {
-            f.epoch = current;
-            f.sample = at;
-            std::memcpy(f.audio, data + channels * i, stride);
-        } else if (f.epoch == current && f.sample == at) {
-            std::memcpy(data + channels * i, f.audio, stride);
-        }
+        const bool ready = f.epoch == current && f.sample == at;
+        if (ready) std::memcpy(data + channels * i, f.audio, stride);
         f.busy.clear(std::memory_order_release);
+        if (!ready) continue;
+        if (gap < i) std::memset(data + channels * gap, 0, size_t(i - gap) * stride);
+        gap = i + 1;
     }
+    if (gap < count) std::memset(data + channels * gap, 0, size_t(count - gap) * stride);
     return noErr;
 }
 

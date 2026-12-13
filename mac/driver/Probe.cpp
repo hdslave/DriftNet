@@ -148,6 +148,22 @@ int main(int argc, char** argv) {
         }
     }
     std::puts("PASS  48 kHz reselected before and during I/O without resetting the clock or losing audio");
+    // Check that a partial callback clears gaps without touching any of
+    // the adjacent matching frames, including leading and trailing gaps.
+    const double mixedStart = cycle.mOutputTime.mSampleTime + 32768;
+    std::array<float, 16> frame;
+    frame.fill(0.5f);
+    for (const auto offset : {1, 4}) {
+        cycle.mOutputTime.mSampleTime = mixedStart + offset;
+        assert(!api.DoIOOperation(d, dev, output, 100, put, 1, &cycle, frame.data(), nullptr));
+    }
+    std::array<float, 6 * 16> mixed;
+    mixed.fill(1.0f);
+    cycle.mInputTime.mSampleTime = mixedStart;
+    assert(!api.DoIOOperation(d, dev, input, 200, get, 6, &cycle, mixed.data(), nullptr));
+    for (size_t i = 0; i < mixed.size(); ++i)
+        assert(mixed[i] == (i / 16 == 1 || i / 16 == 4 ? 0.5f : 0.0f));
+
     assert(!api.StopIO(d, dev, 100));
     assert(!api.StopIO(d, dev, 200));
     assert(!api.StartIO(d, dev, 300));
