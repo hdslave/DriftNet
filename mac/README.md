@@ -177,8 +177,10 @@ also includes the SP-16 audio period, sender buffering, resampling, Ethernet
 and the DAW's monitors and effects.
 
 The app requests a time constraint for its live network worker. The meter
-reporter uses a two-slot queue and skips updates under load. The CoreAudio
-callback never waits for network data. A shared sample clock aligns every
+reporter uses a two-slot queue and skips updates under load. The app keeps
+reading that queue's output while the UI is busy, retaining the latest
+meters and the last activity on each port. The CoreAudio callback never
+waits for network data. A shared sample clock aligns every
 track. The virtual device matches writes and reads by sample position and
 returns silence for an unwritten position. Its storage for past sample
 positions does not impose a fixed playback delay.

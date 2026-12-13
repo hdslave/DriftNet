@@ -180,7 +180,7 @@ struct Lines {
 // Track each port independently. A missing half should silence only
 // those eight channels, even if the outage outlasts the control timeout.
 struct FlowActivity {
-    let start: TimeInterval
+    var start: TimeInterval
     private var lower = -Double.infinity
     private var upper = -Double.infinity
     init(start: TimeInterval) { self.start = start }
@@ -201,13 +201,39 @@ struct FlowActivity {
     }
 }
 
+// Keep the latest meter and each port's last activity together. The pipe
+// reader can keep consuming helper output while the UI is busy.
+struct ReceiverUpdate {
+    var meter: Meter?
+    var message: String?
+    var flow = FlowActivity(start: 0)
+
+    mutating func append(_ lines: [String], at now: TimeInterval) -> Bool {
+        var changed = false
+        for line in lines {
+            if let next = Meter.parse(line) {
+                flow.record(next, after: meter ?? Meter(), at: now)
+                meter = next
+                changed = true
+            } else if line.hasPrefix("SPante scheduler fallback") {
+                message = "Real-time scheduling unavailable. Using interactive priority."
+                changed = true
+            } else if line.hasPrefix("Error:") || line.contains("panicked") {
+                message = String(line.prefix(220))
+                changed = true
+            }
+        }
+        return changed
+    }
+}
+
 @MainActor final class Bridge: ObservableObject {
     @Published var route = Route()
     @Published var samplers: [Sampler] = []
     private var discovery: Discovery?
     private var requested = false
     private var activity: NSObjectProtocol?
-    private var flow = FlowActivity(start: 0)
+    private var flowStart: TimeInterval = 0
     @Published var devices: [Device] = []
     @Published var interfaces: [Endpoint] = []
     @Published var meter = Meter()
@@ -326,54 +352,51 @@ struct FlowActivity {
         process = p
         running = true
         requested = false
-        flow = FlowActivity(start: ProcessInfo.processInfo.systemUptime)
+        flowStart = ProcessInfo.processInfo.systemUptime
         missingPort = nil
         activity = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
                                                          reason: "Receiving SP-16 audio")
         meter = Meter()
+        let (updates, continuation) = AsyncStream<ReceiverUpdate>.makeStream(
+            bufferingPolicy: .bufferingNewest(1)
+        )
+        Task { [weak self] in
+            for await update in updates {
+                guard let self, self.sequence == run else { return }
+                self.handle(update)
+            }
+            guard let self, self.sequence == run else { return }
+            if self.message.isEmpty { self.message = "Receiver stopped. Check the audio device and UDP ports." }
+            self.stop()
+        }
         DispatchQueue.global(qos: .utility).async {
             var lines = Lines()
+            var update = ReceiverUpdate()
             let pipe = output.fileHandleForReading
             while true {
                 let chunk = pipe.availableData
                 if chunk.isEmpty { break }
-                let batch = lines.append(chunk)
-                if batch.isEmpty { continue }
-                // Keep at most one batch pending. Only this pipe reader
-                // can wait on the UI. The helper drops meter updates from
-                // its two-slot queue and continues playout independently.
-                DispatchQueue.main.sync {
-                    if self.sequence == run { self.handle(batch) }
+                if update.append(lines.append(chunk), at: ProcessInfo.processInfo.systemUptime) {
+                    continuation.yield(update)
                 }
             }
             p.waitUntilExit()
-            DispatchQueue.main.async {
-                guard self.sequence == run else { return }
-                if self.message.isEmpty { self.message = "Receiver stopped. Check the audio device and UDP ports." }
-                self.stop()
-            }
+            continuation.finish()
         }
     }
 
-    private func handle(_ lines: [String]) {
-        var newest: Meter?
-        for line in lines {
-            if let next = Meter.parse(line) {
-                newest = next
-            } else if line.hasPrefix("SPante scheduler fallback") {
-                message = "Real-time scheduling unavailable. Using interactive priority."
-            } else if line.hasPrefix("Error:") || line.contains("panicked") {
-                message = String(line.prefix(220))
-            }
-        }
-        if let next = newest {
+    private func handle(_ update: ReceiverUpdate) {
+        if let diagnostic = update.message, message != diagnostic { message = diagnostic }
+        if let next = update.meter {
             let now = ProcessInfo.processInfo.systemUptime
-            flow.record(next, after: meter, at: now)
+            var flow = update.flow
+            flow.start = flowStart
             if route.input == .auto, let unit = route.unit {
                 if !requested && next.quantum > 0 {
                     // Start the connection timeout only once the device is ready.
                     requested = true
-                    flow = FlowActivity(start: now)
+                    flowStart = now
+                    flow.start = now
                     discovery?.begin(unit)
                 } else if requested && flow.expired(at: now) {
                     stop()

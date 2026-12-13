@@ -94,6 +94,24 @@ import AppKit
         precondition(!flow.expired(at: 7.5) && flow.expired(at: 8.1))
         flow.record(Meter(left: 2, right: 3), after: Meter(left: 1, right: 2), at: 8.5)
         precondition(flow.missing(at: 8.5) == nil)
+        var update = ReceiverUpdate()
+        func meterLine(_ lower: Int, _ upper: Int) -> String {
+            "M1 \(lower) \(upper) 0 0 0 0 0 128 0 0 64" + String(repeating: " 0", count: 16)
+        }
+        let (updates, mailbox) = AsyncStream<ReceiverUpdate>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        precondition(update.append(["SPante scheduler fallback", meterLine(1, 1)], at: 0))
+        mailbox.yield(update)
+        precondition(update.append([meterLine(1, 2)], at: 1))
+        mailbox.yield(update)
+        mailbox.finish()
+        var snapshots = 0
+        for await latest in updates {
+            snapshots += 1
+            precondition(latest.meter?.right == 2 && latest.message != nil)
+            precondition(latest.flow.missing(at: 1) == 5004)
+        }
+        precondition(snapshots == 1)
+        print("PASS — stalled UI receives the newest meter, port activity and helper diagnostic")
         let mock = Device.table("2\t48000\tStereo\n16\t48000\tLoop\n")
         var config = Route(device: "Stereo", input: .manual)
         precondition(config.arguments(devices: mock) == nil)
