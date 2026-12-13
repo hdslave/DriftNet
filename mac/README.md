@@ -171,8 +171,14 @@ after use.
 
 ## Latency and recovery
 
-The **Reserve** setting controls the Mac receive queue. **Device** can
-request a CoreAudio buffer size for the selected device. **Current** preserves
+The **Reserve** setting controls the Mac receive queue. **Adaptive** starts
+each connection at 4 ms. An underrun or late packet can raise it by 1 ms, up
+to 8 ms. The app displays the active reserve while routing. Each increase
+allows the queue time to settle, and the reserve stays at its highest
+setting until the next connection. Use a fixed reserve when you want a
+consistent latency target across sessions.
+
+**Device** can request a CoreAudio buffer size for the selected device. **Current** preserves
 the existing size. A specific size can change a shared device and remain in
 effect afterwards. The actual frame count appears below the meters. At 48 kHz,
 64 frames span 1.33 ms, 128 span 2.67 ms and 512 span 10.67 ms. Total latency

@@ -45,9 +45,10 @@ display and controls use plain HTTP. See the [display guide](mac/README.md#open-
    DriftNet open while recording. Route the master mix to the physical output.
 
 Start with a 5 ms receive reserve and leave the device buffer at **Current**.
-Try 128 or 64 frames, then 4 ms, only after a clean test with all tracks active.
-If you hear gaps or see interruptions, try 8 or 12 ms. The reserve is only
-part of total latency. See [Mac setup and validation](mac/README.md).
+Try **Adaptive** for a 4 ms starting reserve that can rise to 8 ms when the
+receiver detects interruptions or late packets. Try a 128- or 64-frame device
+buffer after a clean test with all tracks active. If interruptions persist,
+try a fixed 8 or 12 ms reserve. See [Mac setup and validation](mac/README.md).
 
 Audio is unencrypted. Only use Auto on a trusted network. Choose **OFF**
 on the SP-16 to disable discovery and streaming. **Mac IP** and **Multicast**

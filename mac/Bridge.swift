@@ -96,19 +96,27 @@ struct Device: Identifiable, Equatable {
 struct Meter {
     var left = 0, right = 0, under = 0, overflow = 0, missing = 0, late = 0, resets = 0
     var quantum = 0, ppm = 0, catchup = 0, frames = 0
+    var reserveMS: Int?
     var peaks = [Double](repeating: 0, count: 16)
     var errors: Bool { under + overflow + missing + late + resets > 0 }
 
     static func parse(_ line: String) -> Meter? {
         let fields = line.split(separator: " ")
-        guard fields.count == 28, fields.first == "M1" else { return nil }
+        let reserveMS: Int?
+        switch (fields.first, fields.count) {
+        case ("M1", 28): reserveMS = nil
+        case ("M2", 29):
+            guard let ms = Int(fields[28]), (2...100).contains(ms) else { return nil }
+            reserveMS = ms
+        default: return nil
+        }
         let n = fields[1...11].compactMap { Int($0) }
-        let p = fields[12...].compactMap { Double($0) }
+        let p = fields[12..<28].compactMap { Double($0) }
         guard n.count == 11, n.allSatisfy({ $0 >= 0 }), p.count == 16,
               p.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
         return Meter(left: n[0], right: n[1], under: n[2], overflow: n[3], missing: n[4],
                      late: n[5], resets: n[6], quantum: n[7], ppm: n[8], catchup: n[9],
-                     frames: n[10], peaks: p)
+                     frames: n[10], reserveMS: reserveMS, peaks: p)
     }
 }
 
@@ -127,6 +135,11 @@ enum Mode: String, CaseIterable {
 enum Input: String, CaseIterable { case auto = "Auto", manual = "Mac IP", multicast = "Multicast" }
 
 struct Route {
+    static let fixedReserves = [2, 3, 4, 5, 6, 8, 10, 12, 20]
+    static let adaptiveReserve = -1
+    static let adaptiveStart = 4
+    static let adaptiveLimit = 8
+
     var mode: Mode = .daw
     var device = ""
     var ip = ""
@@ -144,8 +157,9 @@ struct Route {
               input != .auto || unit != nil,
               !multicast || !ip.isEmpty else { return nil }
         var args = ["--split", "--live", "--meters", "--device-exact", "--device", device,
-                    "--latency-ms", String(reserve), "--group",
+                    "--latency-ms", String(reserve == Self.adaptiveReserve ? Self.adaptiveStart : reserve), "--group",
                     multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
+        if reserve == Self.adaptiveReserve { args += ["--max-latency-ms", String(Self.adaptiveLimit)] }
         if input == .auto, let unit { args += ["--source", unit.ip] }
         switch mode {
         case .daw: args.append("--multichannel")
@@ -269,7 +283,7 @@ struct ReceiverUpdate {
         })
         route.ip = defaults.string(forKey: "interface") ?? ""
         let reserve = defaults.integer(forKey: "reserve")
-        if [2, 3, 4, 5, 6, 8, 10, 12, 20].contains(reserve) { route.reserve = reserve }
+        if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) { route.reserve = reserve }
     }
 
     var discoveryAvailable: Bool { discovery != nil }

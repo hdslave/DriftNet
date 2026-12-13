@@ -78,6 +78,11 @@ import AppKit
         b.chooseDevice()
         let silent = b.route.arguments(devices: b.devices)!
         precondition(silent.contains("--silent") && !silent.contains("--track") && !silent.contains("--preview"))
+        precondition(!silent.contains("--max-latency-ms"))
+        b.route.reserve = Route.adaptiveReserve
+        let adaptive = b.route.arguments(devices: b.devices)!
+        precondition(adaptive[adaptive.firstIndex(of: "--latency-ms")! + 1] == "4")
+        precondition(adaptive[adaptive.firstIndex(of: "--max-latency-ms")! + 1] == "8")
         b.route = Route()
         b.devices = []
         b.samplers = []
@@ -129,6 +134,10 @@ import AppKit
         precondition(lines.append(Data("M1 a".utf8)).isEmpty)
         precondition(lines.append(Data("b\nc\nd".utf8)) == ["M1 ab", "c"])
         precondition(Meter.parse("M1 garbage") == nil)
+        let meter = " 0 0 0 0 0 0 0 128 0 0 64" + String(repeating: " 0", count: 16)
+        precondition(Meter.parse("M1" + meter)?.reserveMS == nil)
+        precondition(Meter.parse("M2" + meter + " 6")?.reserveMS == 6)
+        precondition(Meter.parse("M2" + meter) == nil && Meter.parse("M2" + meter + " 101") == nil)
         let home = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let key = "DriftNetTest-" + UUID().uuidString
         let settings = UserDefaults(suiteName: key)!
@@ -171,9 +180,10 @@ import AppKit
         guard !b.devices.isEmpty else { fatalError("No outputs \(b.message)") }
         print("Devices", b.devices.map { $0.label })
         if b.eligible.isEmpty { precondition(!b.canStart) }
-        let reserve = Int(CommandLine.arguments.dropFirst().first ?? "5") ?? 5
-        guard (2...100).contains(reserve) else { exit(1) }
-        print("Testing", reserve, "ms")
+        let requested = CommandLine.arguments.dropFirst().first ?? "5"
+        let reserve = requested == "adaptive" ? Route.adaptiveReserve : Int(requested) ?? 0
+        guard reserve == Route.adaptiveReserve || (2...100).contains(reserve) else { exit(1) }
+        print("Testing reserve", requested)
         b.route.reserve = reserve
         b.route.mode = .silent
         b.chooseDevice()
@@ -186,6 +196,7 @@ import AppKit
         defer { b.stop() }
         for _ in 0..<100 where b.meter.quantum == 0 && b.running { try await Task.sleep(nanoseconds: 50_000_000) }
         guard b.running && b.meter.quantum > 0 else { fatalError("No callback \(b.message)") }
+        precondition(b.meter.reserveMS == (reserve == Route.adaptiveReserve ? Route.adaptiveStart : nil))
         func awaitPacket(_ expected: String) async throws {
             for _ in 0..<60 {
                 if let (msg, ip, port) = sender.read(), msg == expected && ip == mac.ip && port == mac.port { return }
@@ -262,7 +273,8 @@ import AppKit
         defer { withExtendedLifetime(renderedView) {} }
         print("Pairs", min(report.left, report.right), "frames", report.frames, "quantum", report.quantum,
               "under", report.under, "overflow", report.overflow, "missing", report.missing, "late", report.late,
-              "resets", report.resets, "extra ms", report.catchup, "peak ppm", report.ppm)
+              "resets", report.resets, "extra ms", report.catchup, "peak ppm", report.ppm,
+              "reserve", report.reserveMS ?? reserve, "ms")
         print("All 16 peaks", maxPeaks)
         print("Rendered window", captured)
         guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (gap ? 5900 : 14900) && report.frames > 0 &&

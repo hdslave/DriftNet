@@ -165,8 +165,10 @@ struct Content: View {
             HStack(spacing: 6) {
                 Text("Reserve")
                 Picker("Receiver reserve", selection: $bridge.route.reserve) {
-                    ForEach([2,3,4,5,6,8,10,12,20], id: \.self) { n in Text("\(n) ms").tag(n) }
-                }.labelsHidden().frame(width: 77)
+                    let reserve = bridge.running ? bridge.meter.reserveMS : nil
+                    Text(reserve.map { "\($0) ms · auto" } ?? "Adaptive").tag(Route.adaptiveReserve)
+                    ForEach(Route.fixedReserves, id: \.self) { n in Text("\(n) ms").tag(n) }
+                }.labelsHidden().frame(width: 111)
                 if bridge.route.mode == .preview {
                     Text("Listen")
                     Picker("Preview tracks", selection: $bridge.route.previewTrack) {
@@ -201,7 +203,11 @@ struct Content: View {
             } else if bridge.running && bridge.route.requestedPeriod != 0 && bridge.meter.quantum != 0 && bridge.route.requestedPeriod != bridge.meter.quantum {
                 Text("Device period differs from the request. Check the actual frame count below.").foregroundStyle(.orange)
             } else if bridge.running && bridge.meter.errors {
-                Text("Audio interruptions detected. Check Ethernet and CPU load, then try a larger reserve.").foregroundStyle(.orange)
+                if let ms = bridge.meter.reserveMS, ms < Route.adaptiveLimit {
+                    Text("An interruption was detected. The adaptive receive reserve is \(ms) ms.").foregroundStyle(.orange)
+                } else {
+                    Text("Audio interruptions detected. Check Ethernet and CPU load, then try a larger reserve.").foregroundStyle(.orange)
+                }
             } else if bridge.running && bridge.meter.catchup > 0 {
                 Text("Extra clock correction detected. Check device sample rates and scheduling.").foregroundStyle(.orange)
             } else {
@@ -296,6 +302,7 @@ struct RoutingGuide: View {
                     Text("2. In DriftNet, choose **DAW · 16 channels** and confirm **\(deviceName)** as the output. Start with **5 ms** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Assign mono inputs 1–16 to separate mono tracks and arm them. Play the SP-16 and check that the matching DAW meters move.")
+                    Text("For a lower starting delay on wired Ethernet, try **Adaptive** reserve. It starts at **4 ms** and increases up to **8 ms** after interruptions or late packets. Routing again starts at **4 ms**.")
 
                     Text("DAWs with one device selector").font(.headline)
                         .accessibilityAddTraits(.isHeader)
