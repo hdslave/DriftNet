@@ -8,8 +8,8 @@
  <key>CFBundleDisplayName</key><string>DriftNet</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>CFBundleIconFile</key><string>DriftNet.icns</string>
- <key>CFBundleShortVersionString</key><string>0.3.5</string>
- <key>CFBundleVersion</key><string>8</string>
+ <key>CFBundleShortVersionString</key><string>0.3.6</string>
+ <key>CFBundleVersion</key><string>10</string>
  <key>LSMinimumSystemVersion</key><string>14.0</string>
  <key>NSHighResolutionCapable</key><true/>
  <key>NSLocalNetworkUsageDescription</key><string>DriftNet finds your SP-16, receives 16 audio tracks and checks for DriftOS Web Display on your local network.</string>

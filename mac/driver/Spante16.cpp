@@ -19,7 +19,7 @@ using ID = AudioObjectID;
 constexpr ID plugin = kAudioObjectPlugInObject, device = 2, input = 3, output = 4;
 constexpr UInt32 channels = 16, stride = channels * sizeof(Float32), capacity = 16384;
 constexpr Float64 rate = 48000;
-constexpr auto invalid = kAudioHardwareIllegalOperationError;
+constexpr OSStatus invalid = kAudioHardwareIllegalOperationError;
 constexpr auto unknown = kAudioHardwareUnknownPropertyError;
 constexpr auto badSize = kAudioHardwareBadPropertySizeError;
 constexpr OSStatus badObject = kAudioHardwareBadObjectError;
@@ -207,7 +207,8 @@ Boolean has(Driver d, ID obj, pid_t pid, const Address* a) {
 OSStatus writable(Driver d, ID obj, pid_t pid, const Address* a, Boolean* yes) {
     if (!yes) return invalid;
     if (!has(d, obj, pid, a)) return unknown;
-    *yes = (obj == input || obj == output) && a->mSelector == kAudioStreamPropertyIsActive;
+    *yes = (obj == device && a->mSelector == kAudioDevicePropertyNominalSampleRate) ||
+           ((obj == input || obj == output) && a->mSelector == kAudioStreamPropertyIsActive);
     return noErr;
 }
 OSStatus get(Driver, ID obj, pid_t, const Address* a, UInt32 n, const void* q, UInt32 room, UInt32* used, void* data) {
@@ -218,6 +219,14 @@ OSStatus set(Driver d, ID obj, pid_t pid, const Address* a, UInt32, const void*,
     Boolean ok = false;
     if (auto status = writable(d, obj, pid, a, &ok)) return status;
     if (!ok || !data) return invalid;
+    if (a->mSelector == kAudioDevicePropertyNominalSampleRate) {
+        // FL Studio explicitly sets the rate even when it is already 48 kHz.
+        // A matching request changes nothing, including during active routing.
+        Float64 requested;
+        if (size != sizeof(requested)) return badSize;
+        std::memcpy(&requested, data, sizeof(requested));
+        return requested == rate ? noErr : invalid;
+    }
     UInt32 on;
     if (size != sizeof(on)) return badSize;
     std::memcpy(&on, data, sizeof(on));

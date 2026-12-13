@@ -280,7 +280,7 @@ struct Content: View {
                 Text("1. Connect both devices to the same trusted wired network. Allow local network access on this Mac.")
                 Text("2. Set SPante 16 TRACKS to AUTO in DriftOS under Utility → Audio → Network Audio. In DriftNet, choose DAW · 16 channels and select your SP-16 under Auto. DriftNet selects SPante 16 automatically.")
                 Text("3. Start with 5 ms of reserve. Use 8 or 12 ms if you hear gaps. The reserve is only part of total latency.")
-                Text("4. Set your DAW input to SPante 16 at 48 kHz. Choose separate speakers or headphones for output. Assign mono inputs 1–16 to 16 separate tracks and arm them. Monitor only through the DAW.")
+                Text("4. In your DAW, set 48 kHz and select SPante 16 for Input and your speakers or interface for Output. In FL Studio these controls are under Options → Audio settings. Assign mono inputs 1–16 to separate tracks and arm them.")
                 Text("Listen without a DAW").font(.headline)
                 Text("Choose Stereo preview and a two-channel output, then select your SP-16. Start with low volume and click Start preview. Both sides play the same mix. Stop before changing tracks or returning to DAW mode.")
                 Text("Use Silent test to check the network without sending audio to a DAW or speakers.").foregroundStyle(muted)

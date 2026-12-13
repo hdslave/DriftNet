@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <vector>
 
 int main(int argc, char** argv) {
@@ -67,6 +68,29 @@ int main(int argc, char** argv) {
         assert(fmt.mSampleRate == 48000 && fmt.mChannelsPerFrame == 16 && fmt.mBytesPerFrame == 64);
         assert(fmt.mFormatID == kAudioFormatLinearPCM && fmt.mFormatFlags == kAudioFormatFlagsNativeFloatPacked);
     }
+    // DAWs may explicitly set the current rate when opening either side.
+    auto checkRate = [&] {
+        for (auto scope : {kAudioObjectPropertyScopeGlobal, kAudioObjectPropertyScopeInput,
+                           kAudioObjectPropertyScopeOutput}) {
+            const AudioObjectPropertyAddress a {kAudioDevicePropertyNominalSampleRate, scope, 0};
+            Boolean writable = false;
+            assert(!api.IsPropertySettable(d, dev, 0, &a, &writable) && writable);
+            auto setRate = [&](Float64 rate, UInt32 bytes = sizeof(Float64)) {
+                return api.SetPropertyData(d, dev, 0, &a, 0, nullptr, bytes, &rate);
+            };
+            assert(!setRate(48000));
+            assert(setRate(48000, sizeof(Float32)) == kAudioHardwareBadPropertySizeError);
+            for (Float64 rate : {44100., 96000., std::numeric_limits<Float64>::quiet_NaN()})
+                assert(setRate(rate) == kAudioHardwareIllegalOperationError);
+            Float64 current = 0;
+            read(dev, a.mSelector, current, scope);
+            assert(current == 48000);
+            AudioValueRange available {};
+            read(dev, kAudioDevicePropertyAvailableNominalSampleRates, available, scope);
+            assert(available.mMinimum == current && available.mMaximum == current);
+        }
+    };
+    checkRate();
     assert(!api.StartIO(d, dev, 100));
     assert(!api.StartIO(d, dev, 200));
     Float64 sample;
@@ -109,6 +133,12 @@ int main(int argc, char** argv) {
             for (size_t j = 0; j < src.size(); ++j)
                 src[j] = float((j + 41 * i) % 65536 + 1) / 65536;
             assert(!api.DoIOOperation(d, dev, output, 100, put, n, &cycle, src.data(), nullptr));
+            if (i == 0) {
+                checkRate();
+                UInt64 runningSeed = 0;
+                assert(!api.GetZeroTimeStamp(d, dev, 100, &sample, &ticks, &runningSeed));
+                assert(runningSeed == seed);
+            }
             assert(!api.DoIOOperation(d, dev, input, 200, get, n, &cycle, dest.data(), nullptr));
             assert(src == dest);
             words += dest.size();
@@ -117,6 +147,7 @@ int main(int argc, char** argv) {
             for (float x : dest) assert(x == 0);
         }
     }
+    std::puts("PASS  48 kHz reselected before and during I/O without resetting the clock or losing audio");
     assert(!api.StopIO(d, dev, 100));
     assert(!api.StopIO(d, dev, 200));
     assert(!api.StartIO(d, dev, 300));
