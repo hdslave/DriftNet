@@ -13,7 +13,7 @@ struct Sampler: Identifiable, Hashable {
 // utility queue so a hidden window or a busy UI cannot starve renewals.
 final class ControlPort {
     static let service: UInt16 = 52167
-    private let fd: Int32
+    fileprivate let fd: Int32
     let port: UInt16
     private var buffer = [UInt8](repeating: 0, count: 96)
 
@@ -74,6 +74,7 @@ final class Discovery {
     private let queue = DispatchQueue(label: "DriftNet.Discovery", qos: .utility)
     private let socket: ControlPort
     private let timer: DispatchSourceTimer
+    private let reader: DispatchSourceRead
     private let changed: ([Sampler]) -> Void
     private let busy: (Sampler) -> Void
     private var seen = [Sampler: TimeInterval]()
@@ -88,18 +89,21 @@ final class Discovery {
         self.changed = changed
         self.busy = busy
         timer = DispatchSource.makeTimerSource(queue: queue)
-        timer.setEventHandler { [weak self] in self?.tick() }
-        cadence(pending: false)
+        reader = DispatchSource.makeReadSource(fileDescriptor: socket.fd, queue: queue)
+        reader.setEventHandler { [weak self] in self?.receive() }
+        // Keep the descriptor open until Dispatch stops observing it.
+        reader.setCancelHandler { withExtendedLifetime(socket) {} }
+        timer.setEventHandler { [weak self] in
+            self?.tick(at: ProcessInfo.processInfo.systemUptime)
+        }
+        timer.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: .milliseconds(80))
+        reader.resume()
         timer.resume()
     }
 
-    deinit { timer.cancel() }
-
-    private func cadence(pending: Bool) {
-        // One bounded wake per second at rest and while streaming. Poll
-        // faster only while waiting for the first unicast response.
-        let interval = DispatchTimeInterval.milliseconds(pending ? 80 : 1000)
-        timer.schedule(deadline: .now() + interval, repeating: interval, leeway: .milliseconds(pending ? 10 : 80))
+    deinit {
+        reader.cancel()
+        timer.cancel()
     }
 
     func begin(_ unit: Sampler) {
@@ -107,8 +111,7 @@ final class Discovery {
             self.selected = unit
             self.key = nil
             self.nextSend = 0
-            self.cadence(pending: true)
-            self.tick()
+            self.tick(at: ProcessInfo.processInfo.systemUptime)
         }
     }
 
@@ -120,7 +123,6 @@ final class Discovery {
             }
             selected = nil
             key = nil
-            cadence(pending: false)
         }
     }
 
@@ -128,10 +130,17 @@ final class Discovery {
         s.utf8.count == 16 && s.utf8.allSatisfy { (48...57).contains($0) || (97...102).contains($0) }
     }
 
-    private func tick() {
+    private func receive() {
         let now = ProcessInfo.processInfo.systemUptime
-        for _ in 0..<24 {
+        for n in 0..<24 {
             guard let (text, ip, port) = socket.read() else { break }
+            if n == 23 {
+                // A burst must leave room for lease renewals and Stop.
+                // Balance the suspension even if Discovery is torn down.
+                let source = reader
+                source.suspend()
+                queue.asyncAfter(deadline: .now() + .milliseconds(80)) { source.resume() }
+            }
             let parts = text.components(separatedBy: " ")
             guard parts.count >= 3, parts[0] == "SPANTE1", Self.token(parts[2]), port > 0 else { continue }
             let peer = Sampler(id: parts[2], ip: ip, port: port)
@@ -142,20 +151,21 @@ final class Discovery {
                 if peer == selected && key != nil {
                     key = nil
                     nextSend = 0
-                    cadence(pending: true)
                 }
             } else if peer == selected && key == nil {
                 if parts[1] == "OFFER", parts.count == 4, Self.token(parts[3]) {
                     key = parts[3]
                     nextSend = 0
-                    cadence(pending: false)
                 } else if parts[1] == "BUSY", parts.count == 3 {
                     selected = nil
-                    cadence(pending: false)
                     busy(peer)
                 }
             }
         }
+        tick(at: now)
+    }
+
+    private func tick(at now: TimeInterval) {
         if let peer = selected, now >= nextSend {
             socket.send(key.map { "SPANTE1 PLAY " + $0 } ?? "SPANTE1 SELECT " + peer.id, to: peer)
             nextSend = now + 0.7
