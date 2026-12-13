@@ -1,0 +1,16 @@
+# Temporary: build and test the rename branch on macOS. Not merged.
+name: verify-rename
+on:
+  push:
+    branches: [ci/verify-rename]
+jobs:
+  mac:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build, probe and package
+        run: mac/build.sh
+      - name: Silent loopback test
+        run: mac/test.sh 5
