@@ -5,23 +5,6 @@ DriftNet receives 16 mono tracks from a TORAIZ SP-16 running DriftOS.
 device that DriftNet installs for your DAW. One SP-16 can feed one Mac
 in Auto mode.
 
-## Updating from Spante for Mac 0.3.3 or earlier
-
-1. Quit the old **Spante** app and your DAW. Install DriftNet and restart
-   the Mac once. The installer keeps the existing settings and audio device
-   identifiers. Your SP-16 needs no change if it already supports SPante Auto.
-2. Open **Applications → DriftNet**. If the old `/Applications/Spante.app`
-   remains, use only DriftNet. Once you have verified the new app, you can
-   move the old application to the Trash. Keep the shared audio driver.
-3. Check the DAW input. The device is now labeled **SPante 16**. DriftNet
-   also recognizes the older **Spante 16** spelling. If your DAW selects
-   devices by name, select **SPante 16** again and verify the channel mapping.
-
-For recovery after long mixer stalls, use a DriftOS build containing
-[the sender update](https://github.com/hdslave/DriftOS/commit/ab227e72eabbb120ebecfcf69e00a1b7faa650ac).
-After a long mixer stall, the sender discards stale samples and starts
-a fresh stream. The Mac installer leaves the SP-16 unchanged.
-
 ## Before installing
 
 - Use an **Apple silicon Mac with macOS 14 or newer** for the downloadable
@@ -31,7 +14,8 @@ a fresh stream. The Mac installer leaves the SP-16 unchanged.
   Earlier DriftOS builds show **SPANTE 16 TRACKS** in all caps.
   If the row is absent, the sampler build lacks this feature. Installing
   the Mac package does not change your sampler. Stock SP-16 software
-  cannot send these streams.
+  cannot send these streams. For recovery after long mixer stalls, use
+  a build with [this DriftOS sender update](https://github.com/hdslave/DriftOS/commit/ab227e72eabbb120ebecfcf69e00a1b7faa650ac).
 - Use one trusted wired LAN with both devices on the same IPv4 subnet.
   A router with DHCP is the simplest starting point. Use a USB Ethernet
   adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery.
@@ -43,12 +27,9 @@ a fresh stream. The Mac installer leaves the SP-16 unchanged.
 
 ## Install once
 
-1. Use the **DriftNet** installer for your Mac. For a published build,
-   get the package and **SHA256SUMS.txt** from the same
-   [DriftNet release](https://github.com/hdslave/DriftNet/releases).
+1. Download **DriftNet-0.3.4-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.3.4 release](https://github.com/hdslave/DriftNet/releases/tag/v0.3.4).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
-   [SPante packages through 0.3.3](https://github.com/hdslave/SPante/releases)
-   install the older Spante app.
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
    the following command with your package filename. Stop if the checksums
@@ -68,7 +49,9 @@ a fresh stream. The Mac installer leaves the SP-16 unchanged.
 4. Restart macOS once. In **Applications → Utilities → Audio MIDI Setup**,
    open the Audio Devices window and check for **SPante 16** with 16 input
    and 16 output channels at 48,000 Hz. Leave your usual speakers or audio
-   interface as the Mac output.
+   interface as the Mac output. When updating, check the selected DAW
+   input and channel assignments before recording. Keep only one receiver
+   running at a time.
 
 ## Connect and record
 
@@ -186,8 +169,8 @@ any aggregate you created for SPante 16 in Audio MIDI Setup if no longer needed.
 - `mac/test.sh 5` tests silent CoreAudio playout for 15 seconds with 16
   generated tones, local discovery on UDP 52167 and media on UDP
   5004/5006. It checks selection, renewals, meter activity, Stop and helper
-  restart. Use `--stall-ui` to hold the test UI for 4.5 seconds. Stop other
-  SPante receivers first. Use `mac/test.sh 5 --flow-gap` to suppress
+  restart. Use `--stall-ui` to hold the test UI for 4.5 seconds. Quit
+  DriftNet first. Use `mac/test.sh 5 --flow-gap` to suppress
   the upper eight tracks for nine seconds and verify their return.
   Combine the two with `mac/test.sh 5 --flow-gap --stall-ui` to check
   renewals and the surviving inputs during the same interruption.

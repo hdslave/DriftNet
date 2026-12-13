@@ -53,7 +53,7 @@ for item in items:
 p.write_bytes(plistlib.dumps(items))
 PY
 installer="out/DriftNet-$(uname -m).pkg"
-# Keep the existing receipt for upgrades from Spante for Mac.
+# Keep the installer receipt stable across upgrades.
 pkgbuild --root "$root" --identifier com.hdslave.Spante.package --version "$version" \
   --ownership recommended --install-location / --component-plist "$stage/bundles.plist" "$installer"
 pkgutil --payload-files "$installer" | grep -E '/MacOS/(DriftNet|Spante16|spante-rx)$'

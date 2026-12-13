@@ -1,11 +1,11 @@
 # DriftNet
 
 Record all 16 tracks from a TORAIZ SP-16 on a Mac over wired Ethernet.
-DriftNet finds the sampler, receives [SPante](https://github.com/hdslave/SPante)
-audio and sends each track to a separate DAW input. One installer includes
-the app and the **SPante 16** CoreAudio device.
+DriftNet finds the sampler and receives audio over the
+[SPante protocol](https://github.com/hdslave/SPante). One installer includes
+DriftNet and the **SPante 16** CoreAudio device for your DAW.
 
-**[Setup, upgrades and troubleshooting](mac/README.md)** · **[Build the Mac package](#build-the-mac-package)** · **[DriftOS](https://github.com/hdslave/DriftOS)**
+**[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
 
 The preview targets Apple silicon and macOS 14 or newer. The installer
 is unsigned and unnotarized. The physical SP-16 to DAW path and AES67
@@ -57,13 +57,7 @@ build to repeat the checks without installing anything.
 After pulling changes, run `git submodule update --init --recursive` before
 building. Run `mac/test.sh 5` for a silent 16-track loopback test.
 
-## Project history and license
+## License
 
-The Mac receiver was called **Spante** through [0.3.3](https://github.com/hdslave/SPante/releases/tag/v0.3.3).
-Its [earlier source](https://github.com/hdslave/SPante/tree/v0.3.3/mac)
-and releases remain in SPante. DriftNet keeps the same device ID and
-works with the existing DriftOS sender. The sampler needs no update
-for this name change.
-
-DriftNet and SPante are available under [MIT](LICENSE-MIT) or
-[Apache-2.0](LICENSE-APACHE). DriftOS is a separate project with its own license.
+DriftNet is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
+DriftOS is a separate project with its own license.
