@@ -15,6 +15,8 @@ from pathlib import Path
 unpacked=Path(sys.argv[1])
 root=unpacked/'Payload'
 info=ET.parse(unpacked/'PackageInfo').getroot()
+expected=plistlib.loads(Path("mac/Info.plist").read_bytes())
+assert info.get('version')==expected['CFBundleShortVersionString']
 assert info.get('install-location')=='/' and info.get('identifier')=='com.hdslave.Spante.package'
 assert info.find('scripts') is None and not (unpacked/'Scripts').exists()
 app='Applications/DriftNet.app/Contents/'
@@ -29,6 +31,7 @@ for prefix, name, executable, identifier in (
     allowed.update({prefix+'Info.plist',prefix+'_CodeSignature/CodeResources'})
     meta=plistlib.loads((root/prefix/'Info.plist').read_bytes())
     assert meta['CFBundleShortVersionString']==info.get('version')
+    assert meta['CFBundleVersion']==expected['CFBundleVersion']
     assert meta['CFBundleIdentifier']==identifier
     assert meta['CFBundleExecutable']==executable and meta['CFBundleName']==name
     if prefix==app:

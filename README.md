@@ -11,6 +11,22 @@ The preview targets Apple silicon and macOS 14 or newer. The installer
 is unsigned and unnotarized. The physical SP-16 to DAW path and AES67
 interoperability still need verification.
 
+## Listen on Mac speakers or headphones
+
+With both devices on the same trusted network, choose **Stereo preview**
+before selecting the SP-16. Check the two-channel output, start
+with low volume and click **Start preview**. **Listen** lets you check the
+mix or one track. Both speakers play the same signal. Click **Stop** before
+changing tracks or switching to DAW routing.
+
+## Open the SP-16 display
+
+In DriftOS, turn on **UTILITY → DISPLAY → WEB DISPLAY**. Click **Web Display**
+in DriftNet and enter the eight-digit code in your browser. You can open
+the display while audio is running or on its own. If asked, choose the
+sampler or enter its **BROWSER ADDRESS**. Use a trusted LAN because the
+display and controls use plain HTTP. See the [display guide](mac/README.md#open-web-display).
+
 ## Record in a Mac DAW
 
 1. Install DriftNet and restart the Mac so CoreAudio loads the device.

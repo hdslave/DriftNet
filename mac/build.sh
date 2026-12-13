@@ -21,12 +21,12 @@ swift mac/Icon.swift out/DriftNet.iconset
 iconutil -c icns out/DriftNet.iconset -o "$res/DriftNet.icns"
 cp mac/Info.plist "$app/Contents/Info.plist"
 cp LICENSE-MIT LICENSE-APACHE "$res/"
-python3 mac/notices.py "$res/ThirdPartyNotices.txt"
+receiver_version=$(python3 mac/notices.py "$res/ThirdPartyNotices.txt")
 plutil -lint "$app/Contents/Info.plist"
 cp "$CARGO_TARGET_DIR/release/spante-rx" "$bin/spante-rx"
-test "$("$bin/spante-rx" --version)" = "spante-rx $version"
+test "$("$bin/spante-rx" --version)" = "spante-rx $receiver_version"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -O -whole-module-optimization \
-    mac/Discovery.swift mac/Bridge.swift mac/DriftNet.swift -o "$bin/DriftNet"
+    mac/Discovery.swift mac/Bridge.swift mac/WebDisplay.swift mac/DriftNet.swift -o "$bin/DriftNet"
 codesign --force --sign - "$bin/spante-rx"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict --verbose=2 "$app"

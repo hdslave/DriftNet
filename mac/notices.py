@@ -45,3 +45,5 @@ for ident in sorted(seen - {root}, key=lambda k: (packages[k]["name"], packages[
         notices += [f.name, f.read_text(encoding="utf-8").strip(), ""]
 
 Path(sys.argv[1]).write_text("\n".join(notices), encoding="utf-8")
+# The pinned receiver can have a different version from the desktop app.
+print(packages[root]["version"])

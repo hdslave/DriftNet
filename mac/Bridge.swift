@@ -40,6 +40,7 @@ struct Device: Identifiable, Equatable {
     let channels: Int
     let rate: Int
     let isSPante: Bool
+    let isDefault: Bool
     var id: String { name }
     var label: String { "\(name)  ·  \(channels) ch  /  \(rate) Hz" }
 
@@ -55,21 +56,36 @@ struct Device: Identifiable, Equatable {
                 UInt32(MemoryLayout<CFString>.size), qualifier, &size, &device)
         }
         guard status == noErr, device != kAudioObjectUnknown else { return nil }
-        property.mSelector = kAudioObjectPropertyName
-        property.mScope = kAudioObjectPropertyScopeOutput
+        return outputName(for: device)
+    }
+
+    static func defaultOutputName() -> String? {
+        var property = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+            mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var device = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout.size(ofValue: device))
+        guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property,
+            0, nil, &size, &device) == noErr, device != kAudioObjectUnknown else { return nil }
+        return outputName(for: device)
+    }
+
+    private static func outputName(for device: AudioDeviceID) -> String? {
+        var property = AudioObjectPropertyAddress(mSelector: kAudioObjectPropertyName,
+            mScope: kAudioObjectPropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
         var name: Unmanaged<CFString>?
-        size = UInt32(MemoryLayout.size(ofValue: name))
+        var size = UInt32(MemoryLayout.size(ofValue: name))
         guard AudioObjectGetPropertyData(device, &property, 0, nil, &size, &name) == noErr else { return nil }
         return name?.takeRetainedValue() as String?
     }
 
-    static func table(_ text: String, spanteName: String? = nil) -> [Device] {
+    static func table(_ text: String, spanteName: String? = nil, defaultName: String? = nil) -> [Device] {
         let devices: [Device] = text.split(separator: "\n").compactMap {
             let row = $0.split(separator: "\t")
             guard row.count == 3, let n = Int(row[0]), let rate = Int(row[1]), n >= 2 else { return nil }
             let name = String(row[2])
             return Device(name: name, channels: n, rate: rate,
-                          isSPante: name == spanteName && n == 16 && rate == 48000)
+                          isSPante: name == spanteName && n == 16 && rate == 48000,
+                          isDefault: name == defaultName)
         }
         let groups = Dictionary(grouping: devices, by: { $0.name })
         return devices.filter { groups[$0.name]?.count == 1 }
@@ -95,7 +111,17 @@ struct Meter {
     }
 }
 
-enum Mode: String, CaseIterable { case daw = "DAW · 16 channels", silent = "Silent test" }
+enum Mode: String, CaseIterable {
+    case daw = "DAW · 16 channels", preview = "Stereo preview", silent = "Silent test"
+
+    func accepts(_ device: Device) -> Bool {
+        switch self {
+        case .daw: return device.channels >= 16
+        case .preview: return device.channels == 2
+        case .silent: return device.channels >= 2
+        }
+    }
+}
 
 enum Input: String, CaseIterable { case auto = "Auto", manual = "Mac IP", multicast = "Multicast" }
 
@@ -108,19 +134,28 @@ struct Route {
     var multicast: Bool { input == .multicast }
     var reserve = 5
     var period = 0
+    var previewTrack = 0  // All tracks, or a single track numbered 1–16.
+    var requestedPeriod: Int { mode == .preview ? 0 : period }
 
     func arguments(devices: [Device]) -> [String]? {
         guard let output = devices.first(where: { $0.name == device }),
-              mode == .silent || output.channels >= 16,
+              mode.accepts(output),
               input != .auto || unit != nil,
               !multicast || !ip.isEmpty else { return nil }
         var args = ["--split", "--live", "--meters", "--device-exact", "--device", device,
                     "--latency-ms", String(reserve), "--group",
                     multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
         if input == .auto, let unit { args += ["--source", unit.ip] }
-        args += mode == .silent ? ["--silent"] : ["--multichannel"]
+        switch mode {
+        case .daw: args.append("--multichannel")
+        case .silent: args.append("--silent")
+        case .preview:
+            // On a stereo device the receiver averages all 16 tracks by default.
+            guard (0...16).contains(previewTrack) else { return nil }
+            if previewTrack > 0 { args += ["--track", String(previewTrack)] }
+        }
         if multicast { args += ["--interface", ip] }
-        if period > 0 { args += ["--device-frames", String(period)] }
+        if requestedPeriod > 0 { args += ["--device-frames", String(requestedPeriod)] }
         return args
     }
 }
@@ -179,7 +214,7 @@ struct FlowActivity {
     @Published var running = false
     @Published var scanning = false
     @Published var receiving = false
-    var eligible: [Device] { devices.filter { route.mode == .silent || $0.channels >= 16 } }
+    var eligible: [Device] { devices.filter(route.mode.accepts) }
     var canStart: Bool { !scanning && route.arguments(devices: devices) != nil }
     private var process: Process?
     @Published private(set) var missingPort: Int?
@@ -218,7 +253,7 @@ struct FlowActivity {
         // One click for the bundled device. A physical device or a change
         // to the shared buffer always needs an explicit Start.
         let bundled = devices.contains { $0.name == route.device && $0.isSPante }
-        if route.period == 0 && (bundled || route.mode == .silent) { start() }
+        if route.requestedPeriod == 0 && (route.mode == .silent || (route.mode == .daw && bundled)) { start() }
     }
 
     func chooseDevice() {
@@ -228,10 +263,12 @@ struct FlowActivity {
             route.device = bundled.name
         } else if candidates.contains(where: { $0.name == saved }) {
             route.device = saved
+        } else if route.mode == .preview {
+            route.device = candidates.first(where: { $0.isDefault })?.name ?? ""
         } else if route.mode == .silent {
             route.device = candidates.first?.name ?? ""
         } else {
-            // Never select physical outputs automatically.
+            // A DAW interface other than the bundled driver must be chosen explicitly.
             route.device = ""
         }
     }
@@ -258,7 +295,8 @@ struct FlowActivity {
                 p.waitUntilExit()
                 if p.terminationStatus != 0 { errorText = "CoreAudio device search failed." }
                 devices = Device.table(String(decoding: data, as: UTF8.self),
-                                       spanteName: Device.outputName(forUID: Device.spanteUID))
+                                       spanteName: Device.outputName(forUID: Device.spanteUID),
+                                       defaultName: Device.defaultOutputName())
             } catch { errorText = error.localizedDescription }
             DispatchQueue.main.async { [devices, errorText] in
                 self.devices = devices

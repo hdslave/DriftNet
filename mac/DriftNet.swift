@@ -43,7 +43,14 @@ struct Content: View {
     @State private var confirmPeriod = false
     @State private var showHelp = false
 
-    private var daw: Bool { bridge.route.mode == .daw }
+    private var startTitle: String {
+        switch bridge.route.mode {
+        case .daw: return "Start routing"
+        case .preview: return "Start preview"
+        case .silent: return "Start test"
+        }
+    }
+
     private var status: String {
         if !bridge.running {
             if bridge.scanning { return "Scanning" }
@@ -52,7 +59,18 @@ struct Content: View {
         }
         if bridge.missingPort != nil { return "8 tracks missing" }
         if !bridge.receiving { return "Waiting for audio" }
-        return daw ? "Routing" : "Testing silently"
+        switch bridge.route.mode {
+        case .daw: return "Routing"
+        case .preview: return "Previewing"
+        case .silent: return "Testing silently"
+        }
+    }
+
+    private var inputHint: String {
+        if bridge.running { return bridge.receiving ? "Receiving via Ethernet   ·   Auto" : "Connecting to SP-16…" }
+        if bridge.samplers.isEmpty { return "Use the same LAN and set DriftOS to AUTO." }
+        if bridge.route.unit == nil { return "Select your SP-16." }
+        return bridge.route.device.isEmpty ? "Choose an output device." : "SP-16 selected. Click \(startTitle)."
     }
 
     private func caption(_ text: String) -> some View {
@@ -60,11 +78,14 @@ struct Content: View {
     }
 
     private func counter(_ title: String, _ value: String, bad: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            caption(title)
+        VStack(alignment: .leading, spacing: 5) {
+            caption(title).lineLimit(1).frame(height: 12)
             Text(value).font(.system(size: 14, weight: .medium, design: .monospaced))
                 .foregroundStyle(bad ? Color.orange : .white).lineLimit(1).minimumScaleFactor(0.72)
-        }.frame(maxWidth: .infinity, alignment: .leading)
+                .frame(height: 17)
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 
     private var header: some View {
@@ -77,10 +98,10 @@ struct Content: View {
                 .padding(.trailing, 12)
             Button {
                 if bridge.running { bridge.stop() }
-                else if bridge.route.period > 0 { confirmPeriod = true }
+                else if bridge.route.requestedPeriod > 0 { confirmPeriod = true }
                 else { bridge.start() }
             } label: {
-                Text(bridge.running ? "Stop" : (daw ? "Start routing" : "Start test"))
+                Text(bridge.running ? "Stop" : startTitle)
                     .font(.system(size: 13, weight: .bold)).frame(width: 114, height: 33)
                     .background(bridge.running ? Color.orange : mint, in: RoundedRectangle(cornerRadius: 7))
                     .foregroundColor(.black)
@@ -107,8 +128,7 @@ struct Content: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .disabled(bridge.samplers.isEmpty)
-                Text(bridge.running ? (bridge.receiving ? "Receiving via Ethernet   ·   Auto" : "Connecting to SP-16…") :
-                     (bridge.samplers.isEmpty ? "Use the same LAN and set DriftOS to AUTO." : "Select an SP-16 to start."))
+                Text(inputHint)
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(mint)
             } else {
                 HStack {
@@ -147,11 +167,19 @@ struct Content: View {
                 Picker("Receiver reserve", selection: $bridge.route.reserve) {
                     ForEach([2,3,4,5,6,8,10,12,20], id: \.self) { n in Text("\(n) ms").tag(n) }
                 }.labelsHidden().frame(width: 77)
-                Text("Device")
-                Picker("Device buffer", selection: $bridge.route.period) {
-                    Text("Current").tag(0)
-                    ForEach([64,128,256,512], id: \.self) { n in Text("\(n) f").tag(n) }
-                }.labelsHidden().frame(width: 86)
+                if bridge.route.mode == .preview {
+                    Text("Listen")
+                    Picker("Preview tracks", selection: $bridge.route.previewTrack) {
+                        Text("All tracks").tag(0)
+                        ForEach(1...16, id: \.self) { n in Text("Track \(n)").tag(n) }
+                    }.labelsHidden().frame(width: 104)
+                } else {
+                    Text("Device")
+                    Picker("Device buffer", selection: $bridge.route.period) {
+                        Text("Current").tag(0)
+                        ForEach([64,128,256,512], id: \.self) { n in Text("\(n) f").tag(n) }
+                    }.labelsHidden().frame(width: 86)
+                }
             }.font(.system(size: 12)).foregroundStyle(muted)
         }.frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -166,17 +194,31 @@ struct Content: View {
                     .foregroundStyle(.orange)
             } else if !bridge.message.isEmpty {
                 Text(bridge.message).foregroundStyle(.orange).lineLimit(2)
-            } else if daw && bridge.eligible.isEmpty && !bridge.scanning {
-                Text("SPante 16 isn’t available. Run the DriftNet installer, restart macOS and refresh devices. Silent test works now.")
-            } else if bridge.running && bridge.route.period != 0 && bridge.meter.quantum != 0 && bridge.route.period != bridge.meter.quantum {
+            } else if bridge.route.mode == .daw && bridge.eligible.isEmpty && !bridge.scanning {
+                Text("For DAW input, install SPante 16 and restart macOS. To listen on speakers or headphones, choose Stereo preview.")
+            } else if bridge.route.mode == .preview && bridge.eligible.isEmpty && !bridge.scanning {
+                Text("Connect a two-channel output or enable your Mac speakers, then click Refresh devices.")
+            } else if bridge.running && bridge.route.requestedPeriod != 0 && bridge.meter.quantum != 0 && bridge.route.requestedPeriod != bridge.meter.quantum {
                 Text("Device period differs from the request. Check the actual frame count below.").foregroundStyle(.orange)
             } else if bridge.running && bridge.meter.errors {
                 Text("Audio interruptions detected. Check Ethernet and CPU load, then try a larger reserve.").foregroundStyle(.orange)
             } else if bridge.running && bridge.meter.catchup > 0 {
                 Text("Extra clock correction detected. Check device sample rates and scheduling.").foregroundStyle(.orange)
             } else {
-                Text(daw ? "Choose the same device as your DAW input. Monitor through a separate output." :
-                        "Silent test runs the receiver and CoreAudio callback with muted output.")
+                switch bridge.route.mode {
+                case .daw:
+                    Text("Choose the same device as your DAW input. Monitor through a separate output.")
+                case .preview:
+                    if bridge.running {
+                        Text("Preview plays through both speakers. Stop to change tracks or switch to DAW routing.")
+                    } else if bridge.route.previewTrack == 0 {
+                        Text("Hear all 16 tracks mixed to both speakers. Check your output and lower the volume before starting.")
+                    } else {
+                        Text("Track \(bridge.route.previewTrack) plays on both sides at its original level. Lower the volume first. A single track can be louder than the mix.")
+                    }
+                case .silent:
+                    Text("Silent test runs the receiver and CoreAudio callback with muted output.")
+                }
             }
             Spacer(minLength: 0)
         }.font(.system(size: 12)).foregroundStyle(muted).frame(height: 32)
@@ -202,7 +244,7 @@ struct Content: View {
                 }
                 MeterRack(values: bridge.meter.peaks).equatable()
                 Divider()
-                HStack(spacing: 12) {
+                HStack(spacing: 18) {
                     counter("PAIRS", String(min(bridge.meter.left, bridge.meter.right)))
                     counter("DEVICE", bridge.meter.quantum > 0 ? "\(bridge.meter.quantum) f" : "—")
                     counter("UNDERRUNS", String(bridge.meter.under), bad: bridge.meter.under > 0)
@@ -214,6 +256,8 @@ struct Content: View {
             }.padding(18).background(plate, in: RoundedRectangle(cornerRadius: 12))
             HStack {
                 Button("Routing guide") { showHelp = true }
+                WebDisplayButton(target: WebDisplay.target(for: bridge.route, samplers: bridge.samplers),
+                                 samplers: bridge.samplers)
                 Spacer()
                 Button { bridge.refresh() } label: { Label("Refresh devices", systemImage: "arrow.clockwise") }
                     .disabled(bridge.running || bridge.scanning)
@@ -226,7 +270,7 @@ struct Content: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in bridge.stop() }
         .alert("Change the shared CoreAudio buffer?", isPresented: $confirmPeriod) {
             Button("Cancel", role: .cancel) {}
-            Button("Use \(bridge.route.period) frames") { bridge.start() }
+            Button("Use \(bridge.route.requestedPeriod) frames") { bridge.start() }
         } message: {
             Text("This may affect other apps and remain in effect after you stop. Choose Current to leave it unchanged.")
         }
@@ -234,10 +278,14 @@ struct Content: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text("Record all 16 tracks").font(.title2.bold())
                 Text("1. Connect both devices to the same trusted wired network. Allow local network access on this Mac.")
-                Text("2. Set SPante 16 TRACKS to AUTO in DriftOS under Utility → Audio → Network Audio. In DriftNet, select your SP-16 under Auto. DriftNet selects SPante 16 automatically.")
+                Text("2. Set SPante 16 TRACKS to AUTO in DriftOS under Utility → Audio → Network Audio. In DriftNet, choose DAW · 16 channels and select your SP-16 under Auto. DriftNet selects SPante 16 automatically.")
                 Text("3. Start with 5 ms of reserve. Use 8 or 12 ms if you hear gaps. The reserve is only part of total latency.")
                 Text("4. Set your DAW input to SPante 16 at 48 kHz. Choose separate speakers or headphones for output. Assign mono inputs 1–16 to 16 separate tracks and arm them. Monitor only through the DAW.")
+                Text("Listen without a DAW").font(.headline)
+                Text("Choose Stereo preview and a two-channel output, then select your SP-16. Start with low volume and click Start preview. Both sides play the same mix. Stop before changing tracks or returning to DAW mode.")
                 Text("Use Silent test to check the network without sending audio to a DAW or speakers.").foregroundStyle(muted)
+                Text("Open the sampler screen").font(.headline)
+                Text("Turn on Utility → Display → Web Display in DriftOS. Click Web Display in DriftNet and enter the eight-digit code in your browser. Use a trusted network.")
                 HStack {
                     Text("DriftNet includes the SPante 16 audio device.").foregroundStyle(muted)
                     Spacer()

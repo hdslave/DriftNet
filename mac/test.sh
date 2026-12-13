@@ -3,5 +3,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 make -C SPante/tx
 swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -D SMOKE -parse-as-library \
-  mac/Discovery.swift mac/Bridge.swift mac/DriftNet.swift mac/Smoke.swift -o out/DriftNet-smoke
+  mac/Discovery.swift mac/Bridge.swift mac/WebDisplay.swift mac/DriftNet.swift mac/Smoke.swift -o out/DriftNet-smoke
 out/DriftNet-smoke "$@"

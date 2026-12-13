@@ -9,8 +9,83 @@ import AppKit
     // control must stay live while the main run loop is unavailable.
     @MainActor static func holdUI() { Thread.sleep(forTimeInterval: 4.5) }
 
+    static func checkDisplay() {
+        let a = Sampler(id: "aaaaaaaaaaaaaaaa", ip: "192.168.1.7", port: 52167)
+        let b = Sampler(id: "bbbbbbbbbbbbbbbb", ip: "192.168.1.8", port: 52167)
+        var route = Route()
+        precondition(WebDisplay.target(for: route, samplers: []) == nil)
+        precondition(WebDisplay.target(for: route, samplers: [a]) == a)
+        precondition(WebDisplay.target(for: route, samplers: [a, b]) == nil)
+        route.unit = b
+        precondition(WebDisplay.target(for: route, samplers: [a, b]) == b)
+        route.input = .manual
+        precondition(WebDisplay.target(for: route, samplers: [a]) == nil)
+        let address = "http://192.168.1.7:8080/"
+        for valid in [a.ip, a.ip + ":8080", address, " http://192.168.1.7:8080\n"] {
+            precondition(WebDisplay.url(for: valid)?.absoluteString == address)
+        }
+        for invalid in ["", "0.0.0.0", "239.16.0.16", "256.0.0.1", "bad.local", "https://192.168.1.7",
+                        a.ip + ":80", address + "input", a.ip + "@example.org", a.ip + "\0bad"] {
+            precondition(WebDisplay.url(for: invalid) == nil)
+        }
+        let title = "<title>DriftOS · Web Display</title>"
+        precondition(!WebDisplay.isPairingPage(Data(title.utf8)))
+        precondition(WebDisplay.isPairingPage(Data((title + " X-Drift-Client X-Drift-Code").utf8)))
+        print("PASS — display selection, fixed IPv4 endpoint and pairing page detection")
+    }
+
+    // Check audible preview arguments without starting playback on a real output.
+    @MainActor static func checkPreview(_ b: Bridge, settings: UserDefaults) {
+        let unit = Sampler(id: "1234567890abcdef", ip: "127.0.0.1", port: 1)
+        let devices = "2\t44100\tTest headphones\n2\t48000\tTest speakers\n16\t48000\tSPante 16\n"
+        b.devices = Device.table(devices, spanteName: "SPante 16", defaultName: "Test speakers")
+        b.route.mode = .preview
+        b.samplers = [unit]
+        b.chooseDevice()
+        precondition(b.eligible.map(\.channels) == [2, 2] && b.route.device == "Test speakers")
+        precondition(!b.canStart)
+        b.select(unit)
+        precondition(b.canStart && !b.running)
+        b.route.period = 128
+        let mix = b.route.arguments(devices: b.devices)!
+        precondition(mix.contains("--live") && mix.contains("--device-exact") && mix.contains("--meters"))
+        precondition(mix[mix.firstIndex(of: "--device")! + 1] == "Test speakers")
+        precondition(mix[mix.firstIndex(of: "--source")! + 1] == unit.ip)
+        precondition(!mix.contains("--silent") && !mix.contains("--multichannel") &&
+                     !mix.contains("--track") && !mix.contains("--device-frames"))
+        for n in 1...16 {
+            b.route.previewTrack = n
+            precondition(b.route.arguments(devices: b.devices) == mix + ["--track", String(n)])
+        }
+        b.route.previewTrack = 17
+        precondition(!b.canStart)
+        b.route.previewTrack = 16
+        b.route.device = "SPante 16"
+        precondition(!b.canStart)
+        b.devices = Device.table(devices, spanteName: "SPante 16", defaultName: "SPante 16")
+        b.chooseDevice()
+        precondition(b.route.device.isEmpty && !b.canStart)
+        settings.set("Test headphones", forKey: Mode.preview.rawValue)
+        b.chooseDevice()
+        precondition(b.route.device == "Test headphones" && b.canStart)
+        b.route.mode = .daw
+        b.chooseDevice()
+        let daw = b.route.arguments(devices: b.devices)!
+        precondition(b.route.device == "SPante 16" && daw.contains("--multichannel") &&
+                     !daw.contains("--track") && daw.contains("--device-frames"))
+        b.route.mode = .silent
+        b.chooseDevice()
+        let silent = b.route.arguments(devices: b.devices)!
+        precondition(silent.contains("--silent") && !silent.contains("--track"))
+        b.route = Route()
+        b.devices = []
+        b.samplers = []
+        print("PASS — stereo preview, explicit start, mix, 16 solos and separate DAW and silent routes")
+    }
+
     @MainActor static func main() async throws {
         _ = NSApplication.shared
+        checkDisplay()
         var flow = FlowActivity(start: 0)
         flow.record(Meter(left: 1, right: 1), after: Meter(), at: 0)
         flow.record(Meter(left: 1, right: 2), after: Meter(left: 1, right: 1), at: 1)
@@ -41,6 +116,7 @@ import AppKit
         defer { settings.removePersistentDomain(forName: key) }
         let helper = home.appendingPathComponent("out/DriftNet.app/Contents/MacOS/spante-rx")
         let b = Bridge(helper: helper, defaults: settings, local: true)
+        checkPreview(b, settings: settings)
         let table = "16\t48000\tSpante 16\n16\t48000\tSPante 16\n"
         for name in ["Spante 16", "SPante 16"] {
             b.devices = Device.table(table, spanteName: name)
