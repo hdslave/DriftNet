@@ -36,7 +36,7 @@ for prefix, name, executable, identifier in (
     assert meta['CFBundleExecutable']==executable and meta['CFBundleName']==name
     if prefix==app:
         assert meta['CFBundleDisplayName']==name and meta['CFBundleIconFile']=='DriftNet.icns'
-for name in 'ThirdPartyNotices.txt', 'DriftNet.icns', 'LICENSE-APACHE', 'LICENSE-MIT':
+for name in 'Credits.rtf', 'ThirdPartyNotices.txt', 'DriftNet.icns', 'LICENSE-APACHE', 'LICENSE-MIT':
     allowed.add(app+'Resources/'+name)
 actual=set()
 for item in root.rglob('*'):
@@ -50,6 +50,7 @@ print('PASS  installer',info.get('version'),len(actual),'files, two bundles, no 
 PY
 codesign --verify --deep --strict "$app"
 codesign --verify --strict "$driver"
+cmp mac/Credits.rtf "$app/Contents/Resources/Credits.rtf"
 for name in DriftNet spante-rx; do
     cmp "out/DriftNet.app/Contents/MacOS/$name" "$app/Contents/MacOS/$name"
 done

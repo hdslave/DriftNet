@@ -20,6 +20,7 @@ mkdir -p "$bin" "$res" out/DriftNet.iconset
 swift mac/Icon.swift out/DriftNet.iconset
 iconutil -c icns out/DriftNet.iconset -o "$res/DriftNet.icns"
 cp mac/Info.plist "$app/Contents/Info.plist"
+cp mac/Credits.rtf "$res/"
 cp LICENSE-MIT LICENSE-APACHE "$res/"
 receiver_version=$(python3 mac/notices.py "$res/ThirdPartyNotices.txt")
 plutil -lint "$app/Contents/Info.plist"
