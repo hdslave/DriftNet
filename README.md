@@ -74,13 +74,9 @@ build to repeat the checks without installing anything.
 After pulling changes, run `git submodule update --init --recursive` before
 building. Run `mac/test.sh 5` for a silent 16-track loopback test.
 
-## Credits
-
-[hdslave](https://github.com/hdslave) created DriftNet and the [SPante](https://github.com/hdslave/SPante)
-protocol it receives, and is the maintainer. The sender is part of [DriftOS](https://github.com/hdslave/DriftOS),
-which hdslave also built and maintains.
-
 ## License
 
 DriftNet is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
 DriftOS is a separate project with its own license.
+
+Made and maintained by [hdslave](https://github.com/hdslave).
