@@ -85,7 +85,7 @@ struct Device: Identifiable, Equatable {
             guard row.count == 3, let n = Int(row[0]), let rate = Int(row[1]), n >= 2 else { return nil }
             let name = String(row[2])
             return Device(name: name, channels: n, rate: rate,
-                          isDriver: name == driverName && n == 16 && rate == 48000,
+                          isDriver: name == driverName && (n == 16 || n == 22) && rate == 48000,
                           isDefault: name == defaultName)
         }
         let groups = Dictionary(grouping: devices, by: { $0.name })
@@ -97,26 +97,40 @@ struct Meter {
     var left = 0, right = 0, under = 0, overflow = 0, missing = 0, late = 0, resets = 0
     var quantum = 0, ppm = 0, catchup = 0, frames = 0
     var reserveMS: Int?
+    var busPackets: Int?
+    var busMissing = 0
     var peaks = [Double](repeating: 0, count: 16)
-    var errors: Bool { under + overflow + missing + late + resets > 0 }
+    var errors: Bool { under + overflow + missing + late + resets + busMissing > 0 }
 
     static func parse(_ line: String) -> Meter? {
         let fields = line.split(separator: " ")
         let reserveMS: Int?
+        var busPackets: Int?
+        var busMissing = 0
         switch (fields.first, fields.count) {
         case ("M1", 28): reserveMS = nil
         case ("M2", 29):
             guard let ms = Int(fields[28]), (2...100).contains(ms) else { return nil }
             reserveMS = ms
+        case ("M3", 37):
+            guard let ms = Int(fields[34]), ms == 0 || (2...100).contains(ms),
+                  let received = Int(fields[35]), received >= 0,
+                  let gaps = Int(fields[36]), gaps >= 0 else { return nil }
+            reserveMS = ms == 0 ? nil : ms
+            busPackets = received
+            // A 16-channel sender has no bus timeline. Show the missing
+            // port, but keep the track error counters meaningful.
+            busMissing = received == 0 ? 0 : gaps
         default: return nil
         }
         let n = fields[1...11].compactMap { Int($0) }
-        let p = fields[12..<28].compactMap { Double($0) }
-        guard n.count == 11, n.allSatisfy({ $0 >= 0 }), p.count == 16,
+        let channels = busPackets == nil ? 16 : 22
+        let p = fields[12..<(12 + channels)].compactMap { Double($0) }
+        guard n.count == 11, n.allSatisfy({ $0 >= 0 }), p.count == channels,
               p.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
         return Meter(left: n[0], right: n[1], under: n[2], overflow: n[3], missing: n[4],
                      late: n[5], resets: n[6], quantum: n[7], ppm: n[8], catchup: n[9],
-                     frames: n[10], reserveMS: reserveMS, peaks: p)
+                     frames: n[10], reserveMS: reserveMS, busPackets: busPackets, busMissing: busMissing, peaks: p)
     }
 }
 
@@ -134,6 +148,25 @@ enum Mode: String, CaseIterable {
 
 enum Input: String, CaseIterable { case auto = "Auto", manual = "Mac IP", multicast = "Multicast" }
 
+enum StereoBus: Int, CaseIterable {
+    case master = 17, fx, phones
+
+    var label: String {
+        switch self {
+        case .master: return "Master"
+        case .fx: return "FX return"
+        case .phones: return "Phones"
+        }
+    }
+    var argument: String {
+        switch self {
+        case .master: return "master"
+        case .fx: return "fx"
+        case .phones: return "phones"
+        }
+    }
+}
+
 struct Route {
     static let fixedReserves = [2, 3, 4, 5, 6, 8, 10, 12, 20]
     static let adaptiveReserve = -1
@@ -148,7 +181,20 @@ struct Route {
     var multicast: Bool { input == .multicast }
     var reserve = 5
     var period = 0
-    var previewTrack = 0  // All tracks, or a single track numbered 1–16.
+    // DriftOS 0.0.6-alpha sends the two 16-track flows and no stereo buses.
+    // Force the original path so a 22-channel driver does not wait for 5008.
+    var compatibility006 = false
+    var previewTrack = 0  // 0 = all strips, 1–16 = solo, 17–19 = stereo pairs.
+    var previewBus: StereoBus? { compatibility006 ? nil : StereoBus(rawValue: previewTrack) }
+
+    func usesBuses(devices: [Device]) -> Bool {
+        if compatibility006 { return false }
+        switch mode {
+        case .silent: return true
+        case .preview: return previewBus != nil
+        case .daw: return devices.contains { $0.name == device && $0.channels >= 22 }
+        }
+    }
     var requestedPeriod: Int { mode == .preview ? 0 : period }
 
     func arguments(devices: [Device]) -> [String]? {
@@ -159,15 +205,19 @@ struct Route {
         var args = ["--split", "--live", "--meters", "--device-exact", "--device", device,
                     "--latency-ms", String(reserve == Self.adaptiveReserve ? Self.adaptiveStart : reserve), "--group",
                     multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
+        if usesBuses(devices: devices) { args.append("--buses") }
         if reserve == Self.adaptiveReserve { args += ["--max-latency-ms", String(Self.adaptiveLimit)] }
         if input == .auto, let unit { args += ["--source", unit.ip] }
         switch mode {
         case .daw: args.append("--multichannel")
         case .silent: args.append("--silent")
         case .preview:
-            guard (0...16).contains(previewTrack) else { return nil }
             args.append("--preview")
-            if previewTrack > 0 { args += ["--track", String(previewTrack)] }
+            if let bus = previewBus {
+                args += ["--bus", bus.argument]
+            } else if (1...16).contains(previewTrack) {
+                args += ["--track", String(previewTrack)]
+            } else if previewTrack != 0 { return nil }
         }
         if multicast { args += ["--interface", ip] }
         if requestedPeriod > 0 { args += ["--device-frames", String(requestedPeriod)] }
@@ -197,11 +247,15 @@ struct FlowActivity {
     var start: TimeInterval
     private var lower = -Double.infinity
     private var upper = -Double.infinity
+    private var buses = -Double.infinity
+    private var expectsBuses = false
     init(start: TimeInterval) { self.start = start }
 
     mutating func record(_ next: Meter, after previous: Meter, at now: TimeInterval) {
         if next.left > previous.left { lower = now }
         if next.right > previous.right { upper = now }
+        expectsBuses = next.busPackets != nil
+        if let n = next.busPackets, n > (previous.busPackets ?? 0) { buses = now }
     }
 
     func expired(at now: TimeInterval) -> Bool { now - max(start, lower, upper) > 7 }
@@ -211,6 +265,7 @@ struct FlowActivity {
         guard now - start > 0.35, active(at: now) else { return nil }
         if now - lower >= 0.35 { return 5004 }
         if now - upper >= 0.35 { return 5006 }
+        if expectsBuses && now - buses >= 0.35 { return 5008 }
         return nil
     }
 }
@@ -282,8 +337,14 @@ struct ReceiverUpdate {
             }
         })
         route.ip = defaults.string(forKey: "interface") ?? ""
+        route.compatibility006 = defaults.bool(forKey: "compatibility006")
         let reserve = defaults.integer(forKey: "reserve")
         if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) { route.reserve = reserve }
+    }
+
+    var displayPeaks: [Double] {
+        let channels = route.usesBuses(devices: devices) ? 22 : 16
+        return meter.peaks.count == channels ? meter.peaks : Array(repeating: 0, count: channels)
     }
 
     var discoveryAvailable: Bool { discovery != nil }
@@ -353,6 +414,7 @@ struct ReceiverUpdate {
         defaults.set(route.device, forKey: route.mode.rawValue)
         defaults.set(route.ip, forKey: "interface")
         defaults.set(route.reserve, forKey: "reserve")
+        defaults.set(route.compatibility006, forKey: "compatibility006")
 
         let p = Process(), output = Pipe()
         p.executableURL = helper
@@ -411,7 +473,7 @@ struct ReceiverUpdate {
                     requested = true
                     flowStart = now
                     flow.start = now
-                    discovery?.begin(unit)
+                    discovery?.begin(unit, buses: route.usesBuses(devices: devices))
                 } else if requested && flow.expired(at: now) {
                     stop()
                     route.unit = nil
@@ -436,6 +498,6 @@ struct ReceiverUpdate {
         running = false
         receiving = false
         missingPort = nil
-        meter.peaks = Array(repeating: 0, count: 16)
+        meter.peaks = Array(repeating: 0, count: meter.peaks.count)
     }
 }

@@ -81,6 +81,7 @@ final class Discovery {
     private var published = [Sampler]()
     private var selected: Sampler?
     private var key: String?
+    private var wantsBuses = false
     private var nextSend: TimeInterval = 0
 
     init?(local: Bool, changed: @escaping ([Sampler]) -> Void, busy: @escaping (Sampler) -> Void) {
@@ -111,9 +112,10 @@ final class Discovery {
         timer.schedule(deadline: .now() + .seconds(1), repeating: .seconds(1), leeway: leeway)
     }
 
-    func begin(_ unit: Sampler) {
+    func begin(_ unit: Sampler, buses: Bool) {
         queue.async {
             self.selected = unit
+            self.wantsBuses = buses
             self.key = nil
             self.nextSend = 0
             self.tick(at: ProcessInfo.processInfo.systemUptime)
@@ -174,6 +176,7 @@ final class Discovery {
 
     private func tick(at now: TimeInterval) {
         if let peer = selected, now >= nextSend {
+            if wantsBuses, let key { socket.send("SPANTE1 BUSES " + key, to: peer) }
             socket.send(key.map { "SPANTE1 PLAY " + $0 } ?? "SPANTE1 SELECT " + peer.id, to: peer)
             nextSend = now + 0.7
             // An incoming datagram can trigger this send ahead of the

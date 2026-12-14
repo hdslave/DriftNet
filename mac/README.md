@@ -1,6 +1,8 @@
-# DriftNet for Mac · 0.3.7
+# DriftNet for Mac
 
-DriftNet receives 16 mono tracks from a TORAIZ SP-16 running DriftOS.
+DriftNet receives 16 mono tracks and three stereo buses from a TORAIZ SP-16
+running DriftOS. The 22-channel features in this guide require the matching
+app, driver and DriftOS builds. The published 0.3.7 package carries 16 tracks.
 DriftNet uses the **SPante** network audio protocol. **DriftNet SP-16** is the
 CoreAudio device that DriftNet installs for your DAW. DriftNet 0.3.6 and
 earlier name it **SPante 16** (**Spante 16** through 0.3.3). One SP-16 can
@@ -47,8 +49,9 @@ feed one Mac in Auto mode.
    proceed if you trust the source and your Mac permits it. Keep system
    protections enabled. See [Apple’s guidance on downloaded apps](https://support.apple.com/en-us/102445).
 4. Restart macOS once. In **Applications → Utilities → Audio MIDI Setup**,
-   open the Audio Devices window and check for **DriftNet SP-16** with 16 input
-   and 16 output channels at 48,000 Hz. Leave your usual speakers or audio
+   open the Audio Devices window and check for **DriftNet SP-16** with 22 input
+   and 22 output channels at 48,000 Hz. An older driver shows 16 of each
+   and still works for tracks 1–16. Leave your usual speakers or audio
    interface as the Mac output. When updating, check the selected DAW
    input and channel assignments before recording. A DAW that remembers
    devices by name may need **DriftNet SP-16** selected again after an
@@ -66,15 +69,45 @@ You can listen without a DAW or the virtual audio device.
    output and otherwise offers the Mac's default stereo output when available.
    Choose your MacBook speakers or headphones. Click **Refresh devices**
    after connecting a new output.
-3. Choose **All tracks** or a single track under **Listen**. Turn the volume
+3. Choose a source under **Listen**. Turn the volume
    down, select your SP-16 under **Auto** and click **Start preview**. The
-   receiver plays the same mono mix on both sides. **All tracks** sums the
+   track mix and individual tracks play on both sides. **All tracks** sums the
    tracks at one-quarter level and gently limits loud peaks. A single track
-   plays at its original level and can be louder. The mix affects preview only.
+   plays at its original level and can be louder. Choose **Master**,
+   **FX return** or **Phones** to hear a stereo pair without summing it
+   to mono. These choices require a sender with stereo buses.
 4. Click **Stop** before changing tracks or outputs. For recording, switch
-   to **DAW · 16 channels** and check the device before starting again.
+   to **DAW** and check the device before starting again.
    Preview uses the output's current buffer and leaves the DAW buffer
    selection intact. It does not run alongside DAW routing.
+
+## Record stereo buses
+
+In **UTILITY → AUDIO → NETWORK AUDIO**, set **STEREO BUSES** to **AUTO**
+for automatic selection or **ON** for **MAC IP** or **MULTICAST**.
+Use **OFF** for tracks alone. An older sender or 16-channel driver can
+still carry inputs 1–16. A 22-channel driver leaves unavailable pairs silent.
+**DriftOS 0.0.6-alpha** has no stereo-bus flow: turn on the
+**DriftOS 0.0.6-alpha** toggle in DriftNet to use its two 16-track flows
+without waiting for UDP 5008. Turn the toggle off for a build with
+**Stereo Buses**.
+
+| Direct DAW inputs | Type | What to record |
+| --- | --- | --- |
+| 1–16 | 16 mono | One post-fader track per input |
+| 17–18 | Stereo | Master mix, after the DSI master insert by default |
+| 19–20 | Stereo | Send FX return after its level control. Silence when inactive. |
+| 21–22 | Stereo | Headphone mix with cue and preview, before hardware trim |
+
+Add one stereo track per pair and assign the lower input to the left side.
+Check the input numbers again if you use an aggregate. Monitor one mix at
+a time. The master can already include the send return. Global mute applies
+to all 22 channels. The headphone mix may contain private cue audio.
+
+**NETWORK MASTER** switches just inputs 17–18. Leave **POST DSI** selected
+to record the filter return when the filter is on the master. Use **PRE DSI**
+to record the signal going into that insert. Both follow existing XY routing.
+This control leaves local playback and the filter assignment unchanged.
 
 ## Open Web Display
 
@@ -103,7 +136,7 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
    **DISCOVERABLE** when ready. A unit with no usable IP address can take
    a few extra seconds while it requests one.
 2. Open **Applications → DriftNet**. Allow local network access if prompted.
-   Keep **DAW · 16 channels**, **DriftNet SP-16**, **5 ms** reserve and **Current**
+   Keep **DAW**, **DriftNet SP-16**, **5 ms** reserve and **Current**
    device buffer. Under **Auto**, choose the SP-16. Selecting it starts the
    stream. With a manually chosen output or buffer, press **Start routing**.
    DriftNet identifies the bundled device by its CoreAudio ID. If the ID
@@ -139,8 +172,8 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
 2. Set both devices to **48 kHz**. Choose a clock source and enable drift
    correction for the unsynchronized device. Check the channel ranges shown
    in the aggregate. They depend on the order of its devices.
-3. Select the aggregate in your DAW. Assign each track to one of the 16
-   DriftNet SP-16 inputs and route the master mix to the physical output
+3. Select the aggregate in your DAW. Check the mono and stereo
+   DriftNet SP-16 input numbers and route the master mix to the physical output
    pair. Keep DriftNet’s output set to **DriftNet SP-16**.
 
 See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/102171).
@@ -155,9 +188,10 @@ See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/10
 | **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a unit with the system DHCP client available it can add a temporary wired address. Without a working DHCP path both devices need usable addresses on the same subnet. |
 | **DriftNet SP-16** missing | Restart the Mac after installing and click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
 | The DAW rejects 48 kHz or disables the input | If you’re on a version before **0.3.6**, install the latest DriftNet and restart the Mac to load the updated driver. Set the DAW and monitoring device to **48 kHz**, then reselect **DriftNet SP-16** as input. If you use an aggregate, check its devices in Audio MIDI Setup and reselect it in the DAW. |
-| Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check mono input numbering. Stop **Silent test** or **Stereo preview** and select **DAW · 16 channels** before recording. |
+| Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check mono input numbering. Stop **Silent test** or **Stereo preview** and select **DAW** before recording. |
+| No Master, FX or Phones meters | Check that DriftOS has **STEREO BUSES** enabled, UDP 5008 is available and your DAW device shows 22 channels. Use **ON** for manual routes. Check the FX return level and headphone cue selection. On **DriftOS 0.0.6-alpha**, turn on the **DriftOS 0.0.6-alpha** toggle; that build has no bus flow. |
 | Tracks 1–8 or 9–16 missing | Check UDP 5004 for tracks 1–8 and UDP 5006 for tracks 9–16. DriftNet keeps the other eight tracks playing. When the connection returns, check that the warning clears and all playing tracks show meter activity. |
-| Cannot connect or port busy | Quit duplicate receivers and stop any other Mac using this unit. Allow four seconds for an abandoned session to expire. If both audio ports stay silent for seven seconds, select the unit again. |
+| Cannot connect or port busy | Quit duplicate receivers and stop any other Mac using this unit. Allow four seconds for an abandoned session to expire. If both track ports stay silent for seven seconds, select the unit again. |
 | No way to change the sampler setting | A `driftnet=` launch override (`spante=` in earlier DriftOS builds) locks the DriftOS setting. Remove it from the launch configuration to restore menu control. |
 | Gaps or increasing counters | Use wired Ethernet, close unnecessary workloads and increase the reserve. Check the timing section below. |
 
@@ -231,20 +265,25 @@ any aggregate you created for DriftNet SP-16 in Audio MIDI Setup if no longer ne
 - `mac/build.sh` builds for the current Mac architecture, tests the actual
   driver bundle in a local host and runs a simulated receive-to-driver path.
   The driver test reselects 48 kHz before and during audio I/O and checks
-  that the clock and all 16 channels keep running. It then builds the installer.
+  that the clock and all 22 channels keep running. It then builds the installer.
 - `mac/test.sh 5` checks preview device filtering, explicit start, the mix
-  and all 16 single-track selections without playing sound. It then tests
-  silent CoreAudio playout for 15 seconds with 16
+  and all 16 single-track and three stereo bus selections without playing sound. It then tests
+  silent CoreAudio playout for 15 seconds with 22
   generated tones, local discovery on UDP 52167 and media on UDP
-  5004/5006. It checks selection, renewals, meter activity, Stop and helper
+  5004/5006/5008. It checks selection, renewals, meter activity, Stop and helper
   restart. Use `--stall-ui` to hold the test UI for 4.5 seconds. Quit
   DriftNet first. Use `mac/test.sh 5 --flow-gap` to suppress
   the upper eight tracks for nine seconds and verify their return.
+  Use `mac/test.sh adaptive --bus-gap` to drop only the three stereo pairs
+  for nine seconds and verify the individual tracks continue. Use
+  `mac/test.sh 5 --legacy-source` for a 16-channel sender.
   Combine the two with `mac/test.sh 5 --flow-gap --stall-ui` to check
   renewals and the surviving inputs during the same interruption.
   The test source requests periodic scheduling. Append `--ordinary-source` to exercise a normal
   user-interactive sender. No device buffer setting is changed.
 - After installation, verify the actual DAW input with a known 16-track
   project, first one track at a time and then together. Confirm that
-  muting one strip silences only its matching DAW channel. Measure one-way
+  muting one strip silences its matching mono input. Check the three
+  stereo pairs separately with an active send effect, a cue and a master
+  filter sweep. Compare Pre DSI and Post DSI on inputs 17–18. Measure one-way
   latency against a recording clock shared by the reference and return.

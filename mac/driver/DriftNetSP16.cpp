@@ -17,7 +17,7 @@ using Address = AudioObjectPropertyAddress;
 using Cycle = AudioServerPlugInIOCycleInfo;
 using ID = AudioObjectID;
 constexpr ID plugin = kAudioObjectPlugInObject, device = 2, input = 3, output = 4;
-constexpr UInt32 channels = 16, stride = channels * sizeof(Float32), capacity = 16384;
+constexpr UInt32 channels = 22, stride = channels * sizeof(Float32), capacity = 16384;
 constexpr Float64 rate = 48000;
 constexpr OSStatus invalid = kAudioHardwareIllegalOperationError;
 constexpr auto unknown = kAudioHardwareUnknownPropertyError;

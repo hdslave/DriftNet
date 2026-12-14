@@ -58,7 +58,13 @@ import AppKit
             b.route.previewTrack = n
             precondition(b.route.arguments(devices: b.devices) == mix + ["--track", String(n)])
         }
-        b.route.previewTrack = 17
+        for bus in StereoBus.allCases {
+            b.route.previewTrack = bus.rawValue
+            let preview = b.route.arguments(devices: b.devices)!
+            precondition(preview.contains("--buses") && preview.contains("--preview") &&
+                         preview[preview.firstIndex(of: "--bus")! + 1] == bus.argument && !preview.contains("--track"))
+        }
+        b.route.previewTrack = 20
         precondition(!b.canStart)
         b.route.previewTrack = 16
         b.route.device = "DriftNet SP-16"
@@ -74,6 +80,10 @@ import AppKit
         let daw = b.route.arguments(devices: b.devices)!
         precondition(b.route.device == "DriftNet SP-16" && daw.contains("--multichannel") &&
                      !daw.contains("--track") && !daw.contains("--preview") && daw.contains("--device-frames"))
+        precondition(!daw.contains("--buses"))
+        b.devices = Device.table("22\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")
+        b.chooseDevice()
+        precondition(b.devices.first?.isDriver == true && b.route.arguments(devices: b.devices)!.contains("--buses"))
         b.route.mode = .silent
         b.chooseDevice()
         let silent = b.route.arguments(devices: b.devices)!
@@ -83,6 +93,30 @@ import AppKit
         let adaptive = b.route.arguments(devices: b.devices)!
         precondition(adaptive[adaptive.firstIndex(of: "--latency-ms")! + 1] == "4")
         precondition(adaptive[adaptive.firstIndex(of: "--max-latency-ms")! + 1] == "8")
+        // DriftOS 0.0.6-alpha sends 16 tracks and no stereo buses. The
+        // compatibility toggle must force the original path even with a
+        // 22-channel driver selected.
+        let mixed = Device.table("2\t48000\tTest headphones\n22\t48000\tDriftNet SP-16\n",
+                                 driverName: "DriftNet SP-16", defaultName: "Test headphones")
+        var compat = Route(device: "DriftNet SP-16", input: .manual)
+        compat.compatibility006 = true
+        precondition(!compat.usesBuses(devices: mixed))
+        let compatDAW = compat.arguments(devices: mixed)!
+        precondition(compatDAW.contains("--multichannel") && !compatDAW.contains("--buses"))
+        compat.mode = .silent
+        let compatSilent = compat.arguments(devices: mixed)!
+        precondition(compatSilent.contains("--silent") && !compatSilent.contains("--buses"))
+        compat.mode = .preview
+        compat.device = "Test headphones"
+        compat.previewTrack = StereoBus.master.rawValue
+        precondition(compat.previewBus == nil && compat.arguments(devices: mixed) == nil)
+        compat.previewTrack = 3
+        let compatTrack = compat.arguments(devices: mixed)!
+        precondition(compatTrack.contains("--track") && !compatTrack.contains("--buses") &&
+                     !compatTrack.contains("--bus"))
+        compat.compatibility006 = false
+        compat.previewTrack = StereoBus.master.rawValue
+        precondition(compat.arguments(devices: mixed)!.contains("--buses"))
         b.route = Route()
         b.devices = []
         b.samplers = []
@@ -138,6 +172,11 @@ import AppKit
         precondition(Meter.parse("M1" + meter)?.reserveMS == nil)
         precondition(Meter.parse("M2" + meter + " 6")?.reserveMS == 6)
         precondition(Meter.parse("M2" + meter) == nil && Meter.parse("M2" + meter + " 101") == nil)
+        let extendedMeter = "M3" + meter + String(repeating: " 0.75", count: 6)
+        precondition(Meter.parse(extendedMeter + " 0 88 48")?.busMissing == 48)
+        precondition(Meter.parse(extendedMeter + " 4 0 4800")?.errors == false)
+        precondition(Meter.parse(extendedMeter + " 4 12 0")?.peaks.count == 22)
+        precondition(Meter.parse(extendedMeter + " 4 -1 0") == nil && Meter.parse(extendedMeter + " 0 1") == nil)
         let home = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let key = "DriftNetTest-" + UUID().uuidString
         let settings = UserDefaults(suiteName: key)!
@@ -211,19 +250,24 @@ import AppKit
         try await Task.sleep(nanoseconds: 250_000_000)
         precondition(sender.read() == nil && other.read() == nil)
         sender.send(offer, to: mac)
+        try await awaitPacket("SPANTE1 BUSES " + keyText)
         try await awaitPacket("SPANTE1 PLAY " + keyText)
         print("PASS — automatic discovery, selection, challenge and source filtering")
         let source = Process()
         source.executableURL = home.appendingPathComponent("SPante/tx/spante-tx")
+        let legacy = CommandLine.arguments.contains("--legacy-source")
         source.arguments = ["-g", "127.0.0.1", "-p", "5004", "-s", "-d", "19"]
+        if !legacy { source.arguments?.append("-B") }
         if !CommandLine.arguments.contains("--ordinary-source") { source.arguments?.append("-R") }
-        let gap = CommandLine.arguments.contains("--flow-gap")
-        if gap { source.arguments?.append("-G") }
+        let busGap = CommandLine.arguments.contains("--bus-gap")
+        let gap = CommandLine.arguments.contains("--flow-gap") || busGap
+        precondition(!legacy || !gap)
+        if gap { source.arguments?.append(busGap ? "-H" : "-G") }
         try source.run()
         defer { if source.isRunning { source.terminate() } }
         var renderedView: NSView?
         var captured = false
-        var maxPeaks = [Double](repeating: 0, count: 16)
+        var maxPeaks = [Double](repeating: 0, count: 22)
         // End the measurement while the source is still running. A stopped
         // transmitter intentionally drains the last partial device buffer.
         let start = ProcessInfo.processInfo.systemUptime
@@ -236,9 +280,11 @@ import AppKit
         while ProcessInfo.processInfo.systemUptime - start < 15.1 {
             step += 1
             try await Task.sleep(nanoseconds: UInt64(1_000_000_000 / stepsPerSecond))
-            if gap && b.missingPort == 5006 && b.receiving && b.meter.left > lastSurvivingPacket &&
-                b.meter.peaks.prefix(8).allSatisfy({ $0 > 0.79 }) &&
-                b.meter.peaks.suffix(8).allSatisfy({ $0 == 0 }) {
+            let muted = busGap ? 16..<22 : 8..<16
+            if gap && b.missingPort == (busGap ? 5008 : 5006) && b.receiving && b.meter.left > lastSurvivingPacket &&
+                b.meter.peaks.count == 22 && b.meter.peaks.enumerated().allSatisfy({ index, value in
+                    muted.contains(index) ? value == 0 : value > 0.79
+                }) {
                 surviving += 1
                 lastSurvivingPacket = b.meter.left
             }
@@ -275,15 +321,25 @@ import AppKit
               "under", report.under, "overflow", report.overflow, "missing", report.missing, "late", report.late,
               "resets", report.resets, "extra ms", report.catchup, "peak ppm", report.ppm,
               "reserve", report.reserveMS ?? reserve, "ms")
-        print("All 16 peaks", maxPeaks)
+        print("Bus packets", report.busPackets ?? 0, "bus gaps", report.busMissing)
+        precondition(maxPeaks.count == 22)
+        if legacy {
+            precondition(report.busPackets == 0 && b.missingPort == 5008 && maxPeaks.suffix(6).allSatisfy({ $0 == 0 }))
+            print("PASS — legacy sender kept all 16 inputs active and the bus channels silent")
+        } else {
+            precondition((report.busPackets ?? 0) >= (busGap ? 5900 : 14900))
+        }
+        precondition(report.busMissing == (busGap ? 9000 * 48 : 0))
+        print("All 22 peaks", maxPeaks)
         print("Rendered window", captured)
-        guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (gap ? 5900 : 14900) && report.frames > 0 &&
-              maxPeaks.allSatisfy({ $0 > 0.79 && $0 < 0.81 }) else { print("Lost stream", b.running, b.message); b.stop(); exit(1) }
+        guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (gap && !busGap ? 5900 : 14900) && report.frames > 0 &&
+              maxPeaks.prefix(legacy ? 16 : 22).allSatisfy({ $0 > 0.79 && $0 < 0.81 }) else { print("Lost stream", b.running, b.message); b.stop(); exit(1) }
         if gap {
             precondition(surviving >= 60 && b.missingPort == nil)
-            precondition(report.missing == 9000 * 48 && report.resets == 0)
+            precondition(report.missing == (busGap ? 0 : 9000 * 48) && report.resets == 0)
             precondition(report.peaks.allSatisfy({ $0 > 0.79 }))
-            print("PASS — lower tracks continued during a nine-second upper flow outage, then all 16 recovered")
+            print(busGap ? "PASS — 16 tracks continued during a nine-second bus outage, then all 22 channels recovered" :
+                  "PASS — lower tracks and stereo buses continued during a nine-second upper flow outage, then all 22 channels recovered")
         }
         var renewals = 0
         while let (text, _, _) = sender.read() {

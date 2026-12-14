@@ -11,6 +11,8 @@
 #include <limits>
 #include <vector>
 
+constexpr size_t channels = 22;
+
 int main(int argc, char** argv) {
     assert(argc == 2 || (argc == 3 && std::strcmp(argv[2], "--frames") == 0));
     auto url = CFURLCreateFromFileSystemRepresentation(nullptr, reinterpret_cast<UInt8*>(argv[1]),
@@ -65,7 +67,7 @@ int main(int argc, char** argv) {
     for (auto stream : {input, output}) {
         AudioStreamBasicDescription fmt {};
         read(stream, kAudioStreamPropertyVirtualFormat, fmt);
-        assert(fmt.mSampleRate == 48000 && fmt.mChannelsPerFrame == 16 && fmt.mBytesPerFrame == 64);
+        assert(fmt.mSampleRate == 48000 && fmt.mChannelsPerFrame == channels && fmt.mBytesPerFrame == channels * sizeof(float));
         assert(fmt.mFormatID == kAudioFormatLinearPCM && fmt.mFormatFlags == kAudioFormatFlagsNativeFloatPacked);
     }
     // DAWs may explicitly set the current rate when opening either side.
@@ -107,7 +109,7 @@ int main(int argc, char** argv) {
     AudioServerPlugInIOCycleInfo cycle {};
     if (argc == 3) {
         // One 64-frame callback of separation between host writes and reads.
-        std::array<float, 64 * 16> incoming, previous {}, received;
+        std::array<float, 64 * channels> incoming, previous {}, received;
         size_t blocks = 0;
         while (std::fread(incoming.data(), sizeof(float), incoming.size(), stdin) == incoming.size()) {
             cycle.mOutputTime.mSampleTime = double(blocks * 64);
@@ -126,7 +128,7 @@ int main(int argc, char** argv) {
     }
     unsigned long long words = 0;
     for (const auto n : {32u, 64u, 128u, 256u, 512u, 1024u}) {
-        std::vector<float> src(n * 16), dest(n * 16);
+        std::vector<float> src(n * channels), dest(n * channels);
         for (unsigned i = 0; i < 250; ++i) {
             cycle.mOutputTime.mSampleTime += n;
             cycle.mInputTime = cycle.mOutputTime;
@@ -151,23 +153,23 @@ int main(int argc, char** argv) {
     // Check that a partial callback clears gaps without touching any of
     // the adjacent matching frames, including leading and trailing gaps.
     const double mixedStart = cycle.mOutputTime.mSampleTime + 32768;
-    std::array<float, 16> frame;
+    std::array<float, channels> frame;
     frame.fill(0.5f);
     for (const auto offset : {1, 4}) {
         cycle.mOutputTime.mSampleTime = mixedStart + offset;
         assert(!api.DoIOOperation(d, dev, output, 100, put, 1, &cycle, frame.data(), nullptr));
     }
-    std::array<float, 6 * 16> mixed;
+    std::array<float, 6 * channels> mixed;
     mixed.fill(1.0f);
     cycle.mInputTime.mSampleTime = mixedStart;
     assert(!api.DoIOOperation(d, dev, input, 200, get, 6, &cycle, mixed.data(), nullptr));
     for (size_t i = 0; i < mixed.size(); ++i)
-        assert(mixed[i] == (i / 16 == 1 || i / 16 == 4 ? 0.5f : 0.0f));
+        assert(mixed[i] == (i / channels == 1 || i / channels == 4 ? 0.5f : 0.0f));
 
     assert(!api.StopIO(d, dev, 100));
     assert(!api.StopIO(d, dev, 200));
     assert(!api.StartIO(d, dev, 300));
-    std::array<float, 16> silence;
+    std::array<float, channels> silence;
     silence.fill(1);
     cycle.mInputTime = cycle.mOutputTime;
     assert(!api.DoIOOperation(d, dev, input, 300, get, 1, &cycle, silence.data(), nullptr));
@@ -180,5 +182,5 @@ int main(int argc, char** argv) {
     CFRelease(types);
     CFRelease(bundle);
     CFRelease(url);
-    std::printf("PASS  DriftNet SP-16   48 kHz   %llu matching samples   32–1024 frames   stale slots and restart silent\n", words);
+    std::printf("PASS  DriftNet SP-16   48 kHz   22 channels   %llu matching samples   32–1024 frames   stale slots and restart silent\n", words);
 }

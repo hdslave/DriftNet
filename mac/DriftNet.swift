@@ -10,30 +10,50 @@ private let canvas = Color(red: 0.065, green: 0.075, blue: 0.092)
 struct MeterRack: View, Equatable {
     let values: [Double]
 
+    private func bar(_ channel: Int, label: String) -> some View {
+        let level = values[channel]
+        return Canvas { context, size in
+            let db = 20 * log10(max(level, 0.00001))
+            let step = size.height / 26
+            for index in 0..<26 {
+                let mark = Double(index - 25) * 2
+                let color: Color = mark >= -2 ? .red : mark >= -8 ? .orange : mint
+                let r = CGRect(x: 0, y: step * Double(25 - index), width: size.width, height: step - 1.6)
+                context.fill(Path(roundedRect: r, cornerRadius: 1),
+                             with: .color(db >= mark ? color : color.opacity(0.115)))
+            }
+        }
+        .accessibilityLabel(label)
+        .accessibilityValue(level > 0 ? String(format: "%.1f dB", 20 * log10(level)) : "Silent")
+    }
+
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: values.count == 22 ? 6 : 9) {
             ForEach(0..<16, id: \.self) { channel in
                 VStack(spacing: 10) {
-                    Canvas { context, size in
-                        let db = 20 * log10(max(values[channel], 0.00001))
-                        let step = size.height / 26
-                        for index in 0..<26 {
-                            let mark = Double(index - 25) * 2
-                            let color: Color = mark >= -2 ? .red : mark >= -8 ? .orange : mint
-                            let r = CGRect(x: 0, y: step * Double(25 - index), width: size.width, height: step - 1.6)
-                            context.fill(Path(roundedRect: r, cornerRadius: 1),
-                                         with: .color(db >= mark ? color : color.opacity(0.115)))
-                        }
-                    }
-                    .accessibilityLabel("Track \(channel + 1)")
-                    .accessibilityValue(values[channel] > 0 ? String(format: "%.1f dB", 20 * log10(values[channel])) : "Silent")
+                    bar(channel, label: "Track \(channel + 1)")
                     Text(String(format: "%02d", channel + 1))
-                        .font(.system(size: 13, weight: .medium, design: .monospaced))
                         .foregroundStyle(values[channel] > 0.0001 ? mint : muted)
                 }
                 if channel == 7 { Divider().padding(.horizontal, 2) }
             }
+            if values.count == 22 {
+                ForEach(0..<3, id: \.self) { pair in
+                    let first = 16 + pair * 2
+                    let label = ["Master", "FX", "Phones"][pair]
+                    VStack(spacing: 10) {
+                        HStack(spacing: 3) {
+                            bar(first, label: "\(label) left, input \(first + 1)")
+                            bar(first + 1, label: "\(label) right, input \(first + 2)")
+                        }
+                        Text(label).foregroundStyle(max(values[first], values[first + 1]) > 0.0001 ? mint : muted)
+                    }
+                    .frame(width: 56)
+                    .padding(.leading, 4)
+                }
+            }
         }
+        .font(.system(size: 13, weight: .medium, design: .monospaced))
         .frame(height: 162)
     }
 }
@@ -114,7 +134,20 @@ struct Content: View {
 
     private var input: some View {
         VStack(alignment: .leading, spacing: 10) {
-            caption("01    SP-16 INPUT")
+            HStack(spacing: 8) {
+                caption("01    SP-16 INPUT")
+                Spacer(minLength: 4)
+                Toggle("DriftOS 0.0.6-alpha", isOn: $bridge.route.compatibility006)
+                    .toggleStyle(.switch)
+                    .controlSize(.mini)
+                    .font(.system(size: 10, weight: .medium))
+                    .help("DriftOS 0.0.6-alpha compatibility: 16 tracks, no stereo buses.")
+                    .onChange(of: bridge.route.compatibility006) {
+                        if bridge.route.compatibility006 && bridge.route.previewTrack >= StereoBus.master.rawValue {
+                            bridge.route.previewTrack = 0
+                        }
+                    }
+            }
             Picker("Route", selection: $bridge.route.input) {
                 ForEach(Input.allCases, id: \.self) { input in Text(input.rawValue).tag(input) }
             }.labelsHidden().pickerStyle(.segmented)
@@ -155,7 +188,9 @@ struct Content: View {
         VStack(alignment: .leading, spacing: 10) {
             caption("02    COREAUDIO OUTPUT")
             Picker("Destination", selection: $bridge.route.mode) {
-                ForEach(Mode.allCases, id: \.self) { mode in Text(mode.rawValue).tag(mode) }
+                ForEach(Mode.allCases, id: \.self) { mode in
+                    Text(mode == .daw ? "DAW" : mode.rawValue).tag(mode)
+                }
             }.labelsHidden().pickerStyle(.segmented)
                 .onChange(of: bridge.route.mode) { bridge.chooseDevice() }
             Picker("Device", selection: $bridge.route.device) {
@@ -173,6 +208,9 @@ struct Content: View {
                     Text("Listen")
                     Picker("Preview tracks", selection: $bridge.route.previewTrack) {
                         Text("All tracks").tag(0)
+                        if !bridge.route.compatibility006 {
+                            ForEach(StereoBus.allCases, id: \.self) { bus in Text(bus.label).tag(bus.rawValue) }
+                        }
                         ForEach(1...16, id: \.self) { n in Text("Track \(n)").tag(n) }
                     }.labelsHidden().frame(width: 104)
                 } else {
@@ -190,6 +228,9 @@ struct Content: View {
         HStack(spacing: 10) {
             if !bridge.discoveryAvailable && bridge.route.input == .auto {
                 Text("Discovery port 52167 is busy. Quit any other audio receivers, then reopen DriftNet.").foregroundStyle(.orange)
+            } else if bridge.missingPort == 5008 {
+                Text("Stereo buses unavailable. Check UDP 5008 and DriftOS → Network Audio → Stereo Buses. Use ON for manual routes.")
+                    .foregroundStyle(.orange)
             } else if let port = bridge.missingPort {
                 let tracks = port == 5004 ? "1–8" : "9–16"
                 Text("Tracks \(tracks) are missing. Check UDP \(port). The other eight tracks are still receiving.")
@@ -213,9 +254,17 @@ struct Content: View {
             } else {
                 switch bridge.route.mode {
                 case .daw:
-                    Text("Choose the same device as your DAW input. Monitor through a separate output.")
+                    if bridge.route.compatibility006 {
+                        Text("DriftOS 0.0.6-alpha: inputs 1–16 carry the tracks. Stereo buses need a newer DriftOS build.")
+                    } else if bridge.route.usesBuses(devices: bridge.devices) {
+                        Text("DAW inputs 1–16 · Tracks       17–18 · Master       19–20 · FX return       21–22 · Headphones")
+                    } else {
+                        Text("Inputs 1–16 carry the tracks. Install the 22-channel DriftNet driver for stereo buses.")
+                    }
                 case .preview:
-                    if bridge.running {
+                    if let bus = bridge.route.previewBus {
+                        Text("\(bus.label) preview uses the stereo bus from DriftOS. Lower your volume before starting.")
+                    } else if bridge.running {
                         Text("Preview plays through both speakers. Stop to change tracks or switch to DAW routing.")
                     } else if bridge.route.previewTrack == 0 {
                         Text("Hear all 16 tracks mixed to both speakers. Check your output and lower the volume before starting.")
@@ -246,15 +295,18 @@ struct Content: View {
                 HStack {
                     caption("NETWORK TRACKS")
                     Spacer()
-                    Text("L24   /   48 kHz   /   UDP 5004 + 5006").font(.system(size: 11, design: .monospaced)).foregroundStyle(muted)
+                    Text(bridge.route.usesBuses(devices: bridge.devices) ?
+                         "L24   /   48 kHz   /   UDP 5004 + 5006 + 5008" :
+                         "L24   /   48 kHz   /   UDP 5004 + 5006").font(.system(size: 11, design: .monospaced)).foregroundStyle(muted)
                 }
-                MeterRack(values: bridge.meter.peaks).equatable()
+                MeterRack(values: bridge.displayPeaks).equatable()
                 Divider()
                 HStack(spacing: 18) {
                     counter("PAIRS", String(min(bridge.meter.left, bridge.meter.right)))
                     counter("DEVICE", bridge.meter.quantum > 0 ? "\(bridge.meter.quantum) f" : "—")
                     counter("UNDERRUNS", String(bridge.meter.under), bad: bridge.meter.under > 0)
-                    counter("GAP FRAMES", String(bridge.meter.missing), bad: bridge.meter.missing > 0)
+                    counter("GAP FRAMES", String(bridge.meter.missing + bridge.meter.busMissing),
+                            bad: bridge.meter.missing + bridge.meter.busMissing > 0)
                     counter("LATE", String(bridge.meter.late), bad: bridge.meter.late > 0)
                     counter("RESETS", String(bridge.meter.resets + bridge.meter.overflow), bad: bridge.meter.resets + bridge.meter.overflow > 0)
                     counter("PEAK PPM", String(bridge.meter.ppm), bad: bridge.meter.catchup > 0)
@@ -296,12 +348,15 @@ struct RoutingGuide: View {
                 .accessibilityAddTraits(.isHeader)
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Record all 16 tracks").font(.headline)
+                    Text("Record tracks and stereo buses").font(.headline)
                         .accessibilityAddTraits(.isHeader)
                     Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and set **DriftNet 16 TRACKS** to **AUTO** (called **SPante 16 TRACKS** on older builds). Allow DriftNet local network access if asked.")
-                    Text("2. In DriftNet, choose **DAW · 16 channels** and confirm **\(deviceName)** as the output. Start with **5 ms** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
+                    Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **5 ms** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Assign mono inputs 1–16 to separate mono tracks and arm them. Play the SP-16 and check that the matching DAW meters move.")
+                    Text("5. With the 22-channel driver, add three stereo tracks for **17–18 Master**, **19–20 FX return** and **21–22 Headphones**. Monitor one mix at a time to avoid doubling the sound.")
+                    Text("Running **DriftOS 0.0.6-alpha**? Turn on **DriftOS 0.0.6-alpha** in the input panel. It uses the two 16-track flows and no stereo buses; inputs 17–22 stay silent. Turn it off for a DriftOS build with **Stereo Buses**.")
+                    Text("In DriftOS → Network Audio, **Stereo Buses** defaults to **Auto**. Choose **On** for Mac IP or multicast. **Network Master** defaults to **Post DSI**. Choose **Pre DSI** to record the signal entering the master filter. This setting affects only inputs 17–18.")
                     Text("For a lower starting delay on wired Ethernet, try **Adaptive** reserve. It starts at **4 ms** and increases up to **8 ms** after interruptions or late packets. Routing again starts at **4 ms**.")
 
                     Text("DAWs with one device selector").font(.headline)
@@ -310,7 +365,7 @@ struct RoutingGuide: View {
 
                     Text("Listen without a DAW").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Choose **Stereo preview**, pick a stereo output and select your SP-16. Lower the volume and click **Start preview**. Click **Stop** before changing tracks or modes. Use **Silent test** to check the stream without sound.")
+                    Text("Choose **Stereo preview**, pick a stereo output and select your SP-16. Lower the volume and click **Start preview**. Click **Stop** before choosing a different track, stereo bus or mode. Use **Silent test** to check the stream without sound.")
 
                     Text("Open the sampler screen").font(.headline)
                         .accessibilityAddTraits(.isHeader)
