@@ -78,3 +78,5 @@ building. Run `mac/test.sh 5` for a silent 16-track loopback test.
 
 DriftNet is available under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE).
 DriftOS is a separate project with its own license.
+
+Made and maintained by [hdslave](https://github.com/hdslave).
