@@ -2,7 +2,9 @@
 
 DriftNet receives 16 mono tracks and three stereo buses from a TORAIZ SP-16
 running DriftOS. The 22-channel features in this guide require the matching
-app, driver and DriftOS builds. The published 0.3.7 package carries 16 tracks.
+app, driver and DriftOS builds. The 0.3.8 package carries all 22 channels.
+DriftOS 0.0.6-alpha sends only the 16 tracks; turn on the
+**DriftOS 0.0.6-alpha** toggle for that build.
 DriftNet uses the **SPante** network audio protocol. **DriftNet SP-16** is the
 CoreAudio device that DriftNet installs for your DAW. DriftNet 0.3.6 and
 earlier name it **SPante 16** (**Spante 16** through 0.3.3). One SP-16 can
@@ -28,8 +30,8 @@ feed one Mac in Auto mode.
 
 ## Install once
 
-1. Download **DriftNet-0.3.7-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.3.7 release](https://github.com/hdslave/DriftNet/releases/tag/v0.3.7).
+1. Download **DriftNet-0.3.8-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.3.8 release](https://github.com/hdslave/DriftNet/releases/tag/v0.3.8).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -38,7 +40,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.3.7-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.3.8-macOS-arm64.pkg
    ```
 
 3. Save your work and quit DriftNet and other audio apps. If you are
@@ -258,7 +260,7 @@ any aggregate you created for DriftNet SP-16 in Audio MIDI Setup if no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.3.7. The pinned SPante receiver
+- DriftNet and its driver are version 0.3.8. The pinned SPante receiver
   remains at 0.3.4. The build checks it against its own Cargo metadata.
 - The display check requests only the root page on TCP 8080. It rejects
   redirects and unexpected pages. It never attempts pairing or requests frames.

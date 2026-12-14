@@ -9,8 +9,8 @@ DriftNet and the **DriftNet SP-16** CoreAudio device for your DAW.
 **[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
 
 The 22-channel setup requires a matching DriftOS build with **Stereo Buses**
-and a DriftNet package built from this source. The published 0.3.7 package
-supports the original 16 tracks.
+and the 0.3.8 package. DriftOS 0.0.6-alpha sends the original 16 tracks;
+turn on **DriftOS 0.0.6-alpha** in DriftNet's input panel for that build.
 
 The preview targets Apple silicon and macOS 14 or newer. The installer
 is unsigned and unnotarized. The physical SP-16 to DAW path and AES67
