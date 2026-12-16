@@ -5,7 +5,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ ${CI:-} == true ]] || { echo "This test installs and removes system drivers. It only runs in CI." >&2; exit 1; }
-pkg=${1:?new package} old=${2:?0.3.8 package}
+pkg=${1:?new package} old=${2:?older package} old_channels=${3:-22}
+version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
+installed() { plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist"; }
 hal=/Library/Audio/Plug-Ins/HAL
 rx=out/DriftNet.app/Contents/MacOS/spante-rx
 
@@ -25,10 +27,10 @@ ours() { ls "$hal" | grep -ic spante16 || true; }
 make -C SPante/tx >/dev/null
 clang++ -std=c++20 -Wall -Wextra -Werror -O2 mac/driver/Listen.cpp -framework CoreAudio -framework CoreFoundation -o out/driver-listen
 
-echo "== 0.3.8 as users have it now"
+echo "== $(basename "$old") as users have it now"
 sudo installer -pkg "$old" -target /
 sudo killall coreaudiod || true
-wait_for 22
+wait_for "$old_channels"
 # Leftovers: a Finder copy of the driver, the app name used up to 0.3.3, and
 # another vendor's driver that must survive.
 sudo ditto "$hal/Spante16.driver" "$hal/Spante16 2.driver"
@@ -41,6 +43,7 @@ echo "== upgrade, without a restart"
 sudo installer -pkg "$pkg" -target /
 wait_for 40
 [[ $(ours) == 1 && -d "$hal/OtherVendor.driver" && ! -e /Applications/Spante.app && -d /Applications/DriftNet.app ]]
+[[ $(installed "$hal/Spante16.driver") == "$version" && $(installed /Applications/DriftNet.app) == "$version" ]]
 echo "PASS  upgrade loaded the 40-channel driver, removed old copies and kept other drivers"
 
 echo "== record through the installed driver"
@@ -49,7 +52,7 @@ echo "== record through the installed driver"
     --group 127.0.0.1 --latency-ms 100 --seconds 20 2> out/lifecycle-rx.log &
 receiver=$!
 sleep 2
-SPante/tx/spante-tx -R -g 127.0.0.1 -p 5004 -s -B -S -d 18 2> out/lifecycle-tx.log &
+SPante/tx/spante-tx -R -g 127.0.0.1 -p 5004 -s -B -N -d 18 2> out/lifecycle-tx.log &
 sender=$!
 sleep 5
 out/driver-listen 5 || { cat out/lifecycle-rx.log out/lifecycle-tx.log; exit 1; }

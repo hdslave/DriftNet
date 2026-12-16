@@ -119,7 +119,7 @@ struct DriverPanel: View {
             }
             HStack {
                 Button("Remove driver…", role: .destructive) { confirming = true }
-                    .disabled(bridge.driver.installed == nil || bridge.scanning)
+                    .disabled(bridge.driver == DriverStatus() || bridge.scanning)
                 Spacer()
                 Button("Done", action: done).keyboardShortcut(.defaultAction)
             }

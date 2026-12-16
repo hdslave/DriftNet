@@ -144,8 +144,8 @@ import AppKit
         precondition(!silent.contains("--max-latency-ms"))
         b.route.reserve = Route.adaptiveReserve
         let adaptive = b.route.arguments(devices: b.devices)!
-        precondition(adaptive[adaptive.firstIndex(of: "--latency-ms")! + 1] == "4")
-        precondition(adaptive[adaptive.firstIndex(of: "--max-latency-ms")! + 1] == "8")
+        precondition(adaptive[adaptive.firstIndex(of: "--latency-ms")! + 1] == "5")
+        precondition(adaptive[adaptive.firstIndex(of: "--max-latency-ms")! + 1] == "12")
         // DriftOS 0.0.6-alpha sends 16 tracks and no stereo buses. The
         // compatibility toggle must force the original path even with a
         // 22-channel driver selected.
@@ -208,6 +208,9 @@ import AppKit
         stereo.record(Meter(left: 3, right: 3, busPackets: 2, stereoPackets: 2),
                       after: Meter(left: 2, right: 2, busPackets: 2, stereoPackets: 1), at: 0.9)
         precondition(stereo.missing(at: 0.9) == 5008)
+        // A track preview plays no bus. It must still notice the other ports.
+        precondition(stereo.missing(at: 0.9, needsBuses: false) == nil)
+        precondition(stereo.missing(at: 1.3, needsBuses: false) == nil) // nothing arrives at all: not a missing port
         stereo.record(Meter(left: 4, right: 4, busPackets: 3, stereoPackets: 3),
                       after: Meter(left: 3, right: 3, busPackets: 2, stereoPackets: 2), at: 1.0)
         precondition(stereo.missing(at: 1.0) == nil)
@@ -378,11 +381,13 @@ import AppKit
         sender.send(offer, to: mac)
         try await awaitPacket("SPANTE1 BUSES " + keyText)
         try await awaitPacket("SPANTE1 STEREO " + keyText)
+        try await awaitPacket("SPANTE1 NATIVE " + keyText)
         try await awaitPacket("SPANTE1 PLAY " + keyText)
         print("PASS — automatic discovery, selection, challenge and source filtering")
         let source = Process()
         source.executableURL = home.appendingPathComponent("SPante/tx/spante-tx")
-        // Default: 16 stereo tracks, the buses and the dry input (-s -B -S).
+        // Default: 16 stereo tracks, the buses and the dry input at the SP-16's
+        // own 44.1 kHz (-N). --stereo48 sends them at 48 kHz, as for 0.4.0.
         // --bus-source sends 0.3.8-era mono tracks and buses, --legacy-source
         // tracks alone.
         let legacy = CommandLine.arguments.contains("--legacy-source")
@@ -391,7 +396,12 @@ import AppKit
         precondition(!legacy || !busSource)
         source.arguments = ["-g", "127.0.0.1", "-p", "5004", "-s", "-d", "19"]
         if !legacy { source.arguments?.append("-B") }
-        if stereoSource { source.arguments?.append("-S") }
+        let native = stereoSource && !CommandLine.arguments.contains("--stereo48")
+        if stereoSource { source.arguments?.append(native ? "-N" : "-S") }
+        // 48-frame packets: 1000 a second at 48 kHz, 918.75 at 44.1 kHz. The
+        // sender's outages last nine seconds.
+        let gapPackets = native ? 8269 : 9000
+        let fullRun = native ? 12800 : 14000
         if !CommandLine.arguments.contains("--ordinary-source") { source.arguments?.append("-R") }
         // --flow-gap drops UDP 5006, --bus-gap UDP 5008 and --stereo-gap
         // UDP 5010 and 5012, each from second 4 to 13.
@@ -491,29 +501,29 @@ import AppKit
         // Every tick that reached the Mac also brought its other packets. A
         // sender that was slow to launch sends fewer ticks, not fewer flows.
         let ticks = max(report.left, report.right)
-        precondition(ticks >= 14000)
+        precondition(ticks >= fullRun)
         if legacy {
             precondition(report.busPackets == 0 && report.stereoPackets == 0 && b.missingPort == 5008)
             print("PASS — legacy sender kept all 16 tracks active on both sides of each pair and the bus channels silent")
         } else {
-            precondition((report.busPackets ?? 0) >= (busGap ? ticks - 9100 : ticks - 50))
+            precondition((report.busPackets ?? 0) >= (busGap ? ticks - gapPackets - 100 : ticks - 50))
         }
         if busSource {
             precondition(report.stereoPackets == 0 && !report.stereoLayout && b.missingPort == 5010)
             print("PASS — mono-layout sender kept each track on both channels of its pair, all three buses and a silent dry input")
         } else if stereoSource {
             // Two flows, one packet each per millisecond.
-            precondition(report.stereoLayout && (report.stereoPackets ?? 0) >= 2 * (stereoGap ? ticks - 9100 : ticks - 50))
-            precondition(report.stereoMissing == (stereoGap ? 2 * 9000 * 48 : 0) || (gap && !stereoGap))
+            precondition(report.stereoLayout && (report.stereoPackets ?? 0) >= 2 * (stereoGap ? ticks - gapPackets - 100 : ticks - 50))
+            precondition(report.stereoMissing == (stereoGap ? 2 * gapPackets * 48 : 0) || (gap && !stereoGap))
         }
-        precondition(report.busMissing == (busGap ? 9000 * 48 : 0))
+        precondition(report.busMissing == (busGap ? gapPackets * 48 : 0))
         print("All 40 peaks", maxPeaks)
         print("Rendered window", captured)
-        guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (flowGap ? 5000 : 14000) && report.frames > 0 &&
+        guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (flowGap ? 4000 : fullRun) && report.frames > 0 &&
               maxPeaks.enumerated().allSatisfy(expected) else { print("Lost stream", b.running, b.message); b.stop(); exit(1) }
         if gap {
             precondition(surviving >= 60 && b.missingPort == idlePort)
-            precondition(report.missing == (flowGap ? 9000 * 48 : 0) && report.resets == 0)
+            precondition(report.missing == (flowGap ? gapPackets * 48 : 0) && report.resets == 0)
             precondition(report.peaks.enumerated().allSatisfy(expected))
             let lost = busGap ? "bus and dry input flow (UDP 5008)" : stereoGap ? "tracks 9–16 flows (UDP 5010 and 5012)" :
                 stereoSource ? "tracks 5–8 flow (UDP 5006)" : "tracks 9–16 flow (UDP 5006)"

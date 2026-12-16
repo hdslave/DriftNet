@@ -3,7 +3,7 @@
 DriftNet receives 16 stereo tracks, three stereo buses and the dry input from
 a TORAIZ SP-16 running DriftOS. **No released DriftOS build sends stereo tracks
 or the dry input yet.** The 40-channel features in this guide require
-the matching app, driver and DriftOS builds. The 0.4.0 package carries all 40
+the matching app, driver and DriftOS builds. The 0.5.0 package carries all 40
 channels. A DriftOS build without **STEREO TRACKS** sends each track in mono;
 DriftNet then puts it on both sides of its pair, and the dry input stays
 silent. DriftOS 0.0.6-alpha sends only the 16 tracks; turn on the
@@ -26,15 +26,17 @@ feed one Mac in Auto mode.
   a build with [this DriftOS sender update](https://github.com/hdslave/DriftOS/commit/ab227e72eabbb120ebecfcf69e00a1b7faa650ac).
 - Use one trusted wired LAN with both devices on the same IPv4 subnet.
   A router with DHCP is the simplest starting point. Use a USB Ethernet
-  adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery.
+  adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery. If the
+  Mac is on the same network by both Ethernet and Wi-Fi, turn Wi-Fi off: the
+  audio could otherwise arrive over it.
   Audio is unencrypted. Any local peer that completes the handshake can
   request it. Use **OFF** on shared networks.
 - Make a short test recording with your SP-16 before a session.
 
 ## Install once
 
-1. Download **DriftNet-0.4.0-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.4.0 release](https://github.com/hdslave/DriftNet/releases/tag/v0.4.0).
+1. Download **DriftNet-0.5.0-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.5.0 release](https://github.com/hdslave/DriftNet/releases/tag/v0.5.0).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -43,7 +45,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.4.0-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.5.0-macOS-arm64.pkg
    ```
 
 3. Save your work and quit your DAW and other audio apps. If you are
@@ -63,7 +65,7 @@ feed one Mac in Auto mode.
    **DriftNet SP-16** at 48,000 Hz. Leave your usual speakers or audio
    interface as the Mac output. **When updating from 0.3.8 or earlier, assign
    your DAW inputs again**: those versions put one mono track on each of inputs
-   1–16, and 0.4.0 puts track 1 on 1–2, track 2 on 3–4 and so on. A DAW that remembers
+   1–16, and DriftNet now puts track 1 on 1–2, track 2 on 3–4 and so on. A DAW that remembers
    devices by name may need **DriftNet SP-16** selected again after an
    update from a version that showed **SPante 16**. Keep only one receiver
    running at a time.
@@ -106,7 +108,7 @@ and inputs 39–40 stay silent. With **STEREO BUSES** off, inputs 33–40 stay s
 without waiting for UDP 5008. Each pair then carries the mono track on both
 sides. Turn the toggle off for a newer build.
 
-| Direct DAW inputs | Type | What to record |
+| Direct DAW channels | Type | What to record |
 | --- | --- | --- |
 | 1–32 | 16 stereo | Track *t* on input 2*t*−1 (left) and 2*t* (right), post-fader |
 | 33–34 | Stereo | Master mix, after the DSI master insert by default |
@@ -124,10 +126,11 @@ If macOS still shows the 22-channel driver from 0.3.8, inputs 1–16 carry mono
 tracks and 17–22 the buses. DriftNet does not ask for stereo tracks with that
 driver. Restart the Mac to load the new one.
 
-With **STEREO TRACKS**, the stream is five flows of 1 ms packets, each with
-eight 24-bit channels. That is 5,820 bytes of RTP every millisecond, or
-46.56 Mbit/s. With UDP, IP and Ethernet framing it uses about 49 Mbit/s on
-the wire, about half of the SP-16 LINK port's 100Base-TX. Keep other heavy
+With **STEREO TRACKS**, the stream is five flows of 48-frame packets, each with
+eight 24-bit channels. The SP-16 sends its engine's own 44.1 kHz samples
+unchanged, which saves its processor the conversion. DriftNet converts them once,
+to the Mac's 48 kHz. The stream uses about 45 Mbit/s on
+the wire, under half of the SP-16 LINK port's 100Base-TX. Keep other heavy
 traffic off the same link. Each track flow carries four tracks as their own
 left and right channels, L1 R1 to L4 R4. Nothing is mixed or reconstructed.
 
@@ -236,7 +239,7 @@ See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/10
 | The DAW rejects 48 kHz or disables the input | If you’re on a version before **0.3.6**, install the latest DriftNet and restart the Mac to load the updated driver. Set the DAW and monitoring device to **48 kHz**, then reselect **DriftNet SP-16** as input. If you use an aggregate, check its devices in Audio MIDI Setup and reselect it in the DAW. |
 | Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check the input numbers: track 1 is on 1–2, track 2 on 3–4. Stop **Silent test** or **Stereo preview** and select **DAW** before recording. |
 | No Master, FX or Phones meters | Check that DriftOS has **STEREO BUSES** enabled, UDP 5008 is available and your DAW device shows 40 or 22 channels. Use **ON** for manual routes. Check the FX return level and headphone cue selection. On **DriftOS 0.0.6-alpha**, turn on the **DriftOS 0.0.6-alpha** toggle; that build has no bus flow. |
-| **Mono tracks** or left and right identical | DriftOS is sending the mono layout. Set **STEREO TRACKS** to **AUTO**, or **ON** for manual routes. A DriftOS build without the setting sends mono tracks; DriftNet puts each on both sides of its pair. A 22-channel driver has no pairs: restart the Mac after installing 0.4.0. |
+| **Mono tracks** or left and right identical | DriftOS is sending the mono layout. Set **STEREO TRACKS** to **AUTO**, or **ON** for manual routes. A DriftOS build without the setting sends mono tracks; DriftNet puts each on both sides of its pair. A 22-channel driver has no pairs: restart the Mac after installing 0.5.0. |
 | No Input meters | The dry input needs **STEREO TRACKS** and **STEREO BUSES**. It travels with the buses on UDP 5008. |
 | Some tracks missing | With **STEREO TRACKS**, check UDP 5004 for tracks 1–4, 5006 for 5–8, and 5010 and 5012 for 9–16. Without it, check UDP 5004 for tracks 1–8 and UDP 5006 for tracks 9–16. DriftNet keeps the other tracks playing. When the connection returns, check that the warning clears and all playing tracks show meter activity. |
 | Cannot connect or port busy | Quit duplicate receivers and stop any other Mac using this unit. Allow four seconds for an abandoned session to expire. If both track ports stay silent for seven seconds, select the unit again. |
@@ -256,8 +259,8 @@ after use.
 The **Reserve** setting controls the Mac receive queue. It starts on
 **Adaptive**. A 0.3.8 install that kept the old 5 ms default moves to
 **Adaptive** once; any other saved choice is kept. **Adaptive** starts
-each connection at 4 ms. An interruption or late packet on any port can raise
-it by 1 ms, up to 8 ms. Stopping the sampler does not. The app displays the active reserve while routing. Each increase
+each connection at 5 ms. An interruption raises it by 2 ms and a late packet on
+any port by 1 ms, up to 12 ms. Stopping the sampler does not. The app displays the active reserve while routing. Each increase
 allows the queue time to settle, and the reserve stays at its highest
 setting until the next connection. Use a fixed reserve when you want a
 consistent latency target across sessions.
@@ -278,15 +281,15 @@ track. The virtual device matches writes and reads by sample position and
 returns silence for an unwritten position. Its storage for past sample
 positions does not impose a fixed playback delay.
 
-Try **Adaptive** first. Check the counters and the active reserve
-throughout a busy take. If it reaches 8 ms and you still hear gaps, try a
-fixed **8 ms**, then **12 ms**. If those settings still produce
-underruns, try **20 ms** to prioritize recording continuity. Each increase
+For recording, a fixed **8 ms** is the safer choice: **Adaptive** grows only
+after a first interruption. For playing live, try **Adaptive** first. Check the counters and the active reserve
+throughout a busy take. If it reaches 12 ms and you still hear gaps, try a
+fixed **20 ms** to prioritize recording continuity. It
 adds monitoring delay. In a loopback test with one group trailing by
 2.5 ms and an additional 11 ms sender pause, only 20 ms stayed free of
-underruns among these four settings. Your equipment may behave differently.
+underruns among 5, 8, 12 and 20 ms. Your equipment may behave differently.
 
-Try a fixed reserve below 4 ms only after repeatable clean runs. A scheduling
+Try a fixed reserve below 5 ms only after repeatable clean runs. A scheduling
 stall longer than the available audio can cause a gap at any setting.
 **GAP FRAMES** and **LATE** are cumulative for the current stream.
 After recovery, check whether they keep increasing. Stop and restart to
@@ -326,7 +329,7 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.4.0. The pinned SPante receiver
+- DriftNet and its driver are version 0.5.0. The pinned SPante receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
 - The display check requests only the root page on TCP 8080. It rejects
@@ -339,8 +342,8 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 - `mac/test.sh 5` checks preview device filtering, explicit start, the mix
   and all 16 single-track, three stereo bus and dry input selections without playing sound. It then tests
   silent CoreAudio playout for 15 seconds with 40
-  generated channels (`spante-tx -s -B -S`), local discovery on UDP 52167 and media on UDP
-  5004/5006/5008/5010/5012. It checks selection, the BUSES and STEREO requests, renewals,
+  generated channels (`spante-tx -s -B -N`), local discovery on UDP 52167 and media on UDP
+  5004/5006/5008/5010/5012. It checks selection, the BUSES, STEREO and NATIVE requests, renewals,
   meter activity, Stop and helper
   restart. Use `--stall-ui` to hold the test UI for 4.5 seconds. Quit
   DriftNet first. Use `mac/test.sh 5 --flow-gap` to suppress
@@ -352,6 +355,7 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
   `mac/test.sh 5 --bus-source` for a mono-layout sender with buses
   (mono on both sides of each pair, dry input silent) and
   `mac/test.sh 5 --legacy-source` for a 16-channel sender.
+  Append `--stereo48` for stereo tracks at 48 kHz, as DriftNet 0.4.0 receives them.
   Combine the two with `mac/test.sh 5 --flow-gap --stall-ui` to check
   renewals and the surviving inputs during the same interruption.
   On GitHub the test uses a 100 ms reserve, because shared virtual machines
@@ -359,8 +363,8 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
   The test source requests periodic scheduling. Append `--ordinary-source` to exercise a normal
   user-interactive sender. No device buffer setting is changed.
 - `mac/package/test.sh` runs the cleanup script on a throwaway folder.
-  `mac/package/lifecycle.sh` installs 0.3.8, upgrades it with leftovers in
-  place, records all 40 inputs through the installed driver, removes it and
+  `mac/package/lifecycle.sh` installs an earlier release (0.3.8 and 0.4.0 on
+  GitHub), upgrades it with leftovers in place, records all 40 inputs through the installed driver, removes it and
   installs it again. It changes the system it runs on, so it runs only on
   GitHub's disposable Macs.
 - After installation, verify the actual DAW input with a known 16-track

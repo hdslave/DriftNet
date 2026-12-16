@@ -27,8 +27,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download v0.3.8 --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
-          mac/package/lifecycle.sh "out/DriftNet-$(uname -m).pkg" out/old/DriftNet-0.3.8-macOS-arm64.pkg
+          for old in 0.3.8:22 0.4.0:40; do
+            gh release download "v${old%:*}" --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
+            mac/package/lifecycle.sh "out/DriftNet-$(uname -m).pkg" "out/old/DriftNet-${old%:*}-macOS-arm64.pkg" "${old#*:}"
+          done
       - name: Keep the package
         uses: actions/upload-artifact@v4
         with:

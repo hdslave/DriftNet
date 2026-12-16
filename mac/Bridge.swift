@@ -221,8 +221,8 @@ enum StereoBus: Int, CaseIterable {
 struct Route {
     static let fixedReserves = [2, 3, 4, 5, 6, 8, 10, 12, 20]
     static let adaptiveReserve = -1
-    static let adaptiveStart = 4
-    static let adaptiveLimit = 8
+    static let adaptiveStart = 5
+    static let adaptiveLimit = 12
     // Fixed 5 ms was the default through 0.3.8.
     static let formerDefaultReserve = 5
 
@@ -328,11 +328,11 @@ struct FlowActivity {
     func expired(at now: TimeInterval) -> Bool { now - max(start, lower, upper) > 7 }
     func active(at now: TimeInterval) -> Bool { now - max(lower, upper) < 0.35 }
 
-    func missing(at now: TimeInterval) -> Int? {
+    func missing(at now: TimeInterval, needsBuses: Bool = true) -> Int? {
         guard now - start > 0.35, active(at: now) else { return nil }
         if now - lower >= 0.35 { return 5004 }
         if now - upper >= 0.35 { return 5006 }
-        if expectsBuses && now - buses >= 0.35 { return 5008 }
+        if needsBuses && expectsBuses && now - buses >= 0.35 { return 5008 }
         // One report covers UDP 5010 and 5012 (tracks 9–16 in the stereo
         // layout). If neither ever arrived, the sender uses the mono layout.
         if expectsStereo && now - stereo >= 0.35 { return 5010 }
@@ -383,7 +383,10 @@ struct ReceiverUpdate {
     var eligible: [Device] { devices.filter(route.mode.accepts) }
     var canStart: Bool { !scanning && route.arguments(devices: devices) != nil }
     private var process: Process?
+    private var retiring: Process?
     @Published private(set) var missingPort: Int?
+    // Not a fault: this sender has no stereo tracks.
+    var monoTracks: Bool { missingPort == 5010 && !meter.stereoLayout }
     @Published private(set) var driver = DriverStatus()
     @Published private(set) var driverMessage: String?
     static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
@@ -473,6 +476,8 @@ struct ReceiverUpdate {
             let driver = DriverStatus.current()
             do {
                 try p.run()
+                // A stuck audio service must not leave the app scanning.
+                DispatchQueue.global().asyncAfter(deadline: .now() + 8) { if p.isRunning { p.terminate() } }
                 let data = output.fileHandleForReading.readDataToEndOfFile()
                 p.waitUntilExit()
                 if p.terminationStatus != 0 { errorText = "CoreAudio device search failed." }
@@ -524,6 +529,9 @@ struct ReceiverUpdate {
         defaults.set(route.reserve, forKey: "reserve")
         defaults.set(route.compatibility006, forKey: "compatibility006")
 
+        // The previous receiver must have released its ports.
+        retiring?.waitUntilExit()
+        retiring = nil
         let p = Process(), output = Pipe()
         p.executableURL = helper
         p.arguments = args
@@ -592,10 +600,9 @@ struct ReceiverUpdate {
             }
             // In 0.0.6-alpha mode the sender has no extra flows to miss. A
             // track preview needs the bus flow only for the stereo layout.
-            let missing = flow.missing(at: now).flatMap { port -> Int? in
-                if route.compatibility006 && port >= 5008 { return nil }
-                if route.mode == .preview && route.previewBus == nil && port == 5008 { return nil }
-                return port
+            let needsBuses = !(route.mode == .preview && route.previewBus == nil)
+            let missing = flow.missing(at: now, needsBuses: needsBuses).flatMap { port -> Int? in
+                route.compatibility006 && port >= 5008 ? nil : port
             }
             if missing != missingPort { missingPort = missing }
             let active = flow.active(at: now) && next.frames > 0
@@ -608,7 +615,7 @@ struct ReceiverUpdate {
         if requested { discovery?.end(); requested = false }
         if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
         sequence += 1
-        if let p = process, p.isRunning { p.terminate() }
+        if let p = process, p.isRunning { p.terminate(); retiring = p }
         process = nil
         running = false
         receiving = false

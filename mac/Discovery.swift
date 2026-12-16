@@ -179,7 +179,12 @@ final class Discovery {
     private func tick(at now: TimeInterval) {
         if let peer = selected, now >= nextSend {
             if wantsBuses, let key { socket.send("SPANTE1 BUSES " + key, to: peer) }
-            if wantsStereo, let key { socket.send("SPANTE1 STEREO " + key, to: peer) }
+            // NATIVE asks for the SP-16's own 44.1 kHz samples. A sender that
+            // does not know it goes by STEREO.
+            if wantsStereo, let key {
+                socket.send("SPANTE1 STEREO " + key, to: peer)
+                socket.send("SPANTE1 NATIVE " + key, to: peer)
+            }
             socket.send(key.map { "SPANTE1 PLAY " + $0 } ?? "SPANTE1 SELECT " + peer.id, to: peer)
             nextSend = now + 0.7
             // An incoming datagram can trigger this send ahead of the

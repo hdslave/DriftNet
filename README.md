@@ -9,7 +9,7 @@ DriftNet and the **DriftNet SP-16** CoreAudio device for your DAW.
 **[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
 
 **No released DriftOS build sends stereo tracks or the dry input yet.** The
-40-channel setup requires the 0.4.0 package and a DriftOS build with
+40-channel setup requires the 0.5.0 package and a DriftOS build with
 **Stereo Tracks** and **Stereo Buses**. A DriftOS build with stereo buses
 alone still works: each track then arrives in mono on both sides of its pair,
 and the dry input stays silent.
@@ -71,8 +71,8 @@ the mono track on both sides and inputs 39–40 stay silent. **Network Master** 
 Select **Pre DSI** to record the signal entering the master filter without
 changing local playback.
 
-The full stream uses about 49 Mbit/s on the wire: 46.56 Mbit/s of RTP
-payload and headers, plus UDP, IP and Ethernet framing. The SP-16 LINK port is
+The SP-16 sends its own 44.1 kHz samples and the Mac converts them to 48 kHz.
+The full stream uses about 45 Mbit/s on the wire. The SP-16 LINK port is
 100Base-TX, so use a wired network without other heavy traffic.
 
 Updating from 0.3.8 or earlier changes the input numbers: those versions put
@@ -85,10 +85,10 @@ DriftNet's input panel. That build sends the two 16-track flows and no stereo
 buses. Each pair carries the mono track on both sides and inputs 33–40 stay
 silent. Turn it off for a newer DriftOS build.
 
-The receive reserve starts on **Adaptive**: 4 ms that can rise to 8 ms when
+The receive reserve starts on **Adaptive**: 5 ms that can rise to 12 ms when
 the receiver detects interruptions or late packets. Leave the device buffer
 at **Current**. Try a 128- or 64-frame device buffer after a clean test with
-all tracks active. If interruptions persist, try a fixed 8 or 12 ms reserve.
+all tracks active. If interruptions persist, try a fixed 20 ms reserve.
 See [Mac setup and validation](mac/README.md).
 
 Audio is unencrypted. Only use Auto on a trusted network. Choose **OFF**
