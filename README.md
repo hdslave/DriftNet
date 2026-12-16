@@ -1,16 +1,20 @@
 # DriftNet
 
-Record 16 tracks plus the stereo master, send FX return and headphone mix
-from a TORAIZ SP-16 on a Mac over wired Ethernet.
+Record 16 stereo tracks plus the stereo master, send FX return, headphone
+mix and dry input from a TORAIZ SP-16 on a Mac over wired Ethernet.
 DriftNet finds the sampler and receives audio over the
 [SPante protocol](https://github.com/hdslave/SPante). One installer includes
 DriftNet and the **DriftNet SP-16** CoreAudio device for your DAW.
 
 **[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
 
-The 22-channel setup requires a matching DriftOS build with **Stereo Buses**
-and the 0.3.8 package. DriftOS 0.0.6-alpha sends the original 16 tracks;
-turn on **DriftOS 0.0.6-alpha** in DriftNet's input panel for that build.
+**No released DriftOS build sends stereo tracks or the dry input yet.** The
+40-channel setup requires the 0.4.0 package and a DriftOS build with
+**Stereo Tracks** and **Stereo Buses**. A DriftOS build with stereo buses
+alone still works: each track then arrives in mono on both sides of its pair,
+and the dry input stays silent.
+DriftOS 0.0.6-alpha, the latest release, sends 16 mono tracks; turn on
+**DriftOS 0.0.6-alpha** in DriftNet's input panel for that build.
 
 The preview targets Apple silicon and macOS 14 or newer. The installer
 is unsigned and unnotarized. The physical SP-16 to DAW path and AES67
@@ -21,8 +25,8 @@ interoperability still need verification.
 With both devices on the same trusted network, choose **Stereo preview**
 before selecting the SP-16. Check the two-channel output, start
 with low volume and click **Start preview**. **Listen** lets you check the
-track sum or one track in mono, or **Master**, **FX return** or **Phones**
-in stereo. Click **Stop** before
+track mix or one track, or **Master**, **FX return**, **Phones** or
+**Input**, the SP-16's dry input. All play in stereo. Click **Stop** before
 changing tracks or switching to DAW routing.
 
 ## Open the SP-16 display
@@ -35,8 +39,9 @@ display and controls use plain HTTP. See the [display guide](mac/README.md#open-
 
 ## Record in a Mac DAW
 
-1. Install DriftNet and restart the Mac so CoreAudio loads the device.
-   Open **DriftNet** from Applications. Allow local network access.
+1. Quit your audio apps and install DriftNet. The installer removes earlier
+   versions and loads the new device. Open **DriftNet** from Applications and
+   allow local network access.
 2. Connect the SP-16 and Mac to the same trusted LAN. Wired Ethernet
    is recommended for both. Use a [DriftOS](https://github.com/hdslave/DriftOS)
    build with DriftNet Auto support. **UTILITY → AUDIO → NETWORK AUDIO**
@@ -47,26 +52,44 @@ display and controls use plain HTTP. See the [display guide](mac/README.md#open-
 4. Set the DAW to **48 kHz**. Choose **DriftNet SP-16** as the input and your
    speakers or audio interface as the output. If your DAW has one device
    selector, [set up an Aggregate Device](mac/README.md#one-audio-device-selector).
-   Assign a different DriftNet SP-16 mono input to each track, arm them and keep
-   DriftNet open while recording. Route the master mix to the physical output.
+   Add 16 stereo tracks: track 1 on inputs 1–2, track 2 on 3–4 and so on
+   to track 16 on 31–32. Arm them and keep DriftNet open while recording.
+   Route the master mix to the physical output.
 
-With the 22-channel driver, add three stereo tracks. Inputs **17–18** carry
-the master, **19–20** the post-FX send return and **21–22** the headphone mix.
+| DAW inputs | What to record |
+| --- | --- |
+| 1–32 | 16 stereo tracks, track *t* on 2*t*−1 (left) and 2*t* (right) |
+| 33–34 | Master mix |
+| 35–36 | Post-FX send return |
+| 37–38 | Headphone mix |
+| 39–40 | Dry input: the SP-16's INPUT L/R before any effect, not affected by mute |
+
 Monitor one mix at a time to avoid doubling. In **Utility → Audio → Network Audio**,
-leave **Stereo Buses** on **Auto** for discovery or select **On** for manual
-routes. **Network Master** defaults to **Post DSI**. Select **Pre DSI** to
-record the signal entering the master filter without changing local playback.
+leave **Stereo Tracks** and **Stereo Buses** on **Auto** for discovery or
+select **On** for manual routes. With **Stereo Tracks** off, each pair carries
+the mono track on both sides and inputs 39–40 stay silent. **Network Master** defaults to **Post DSI**.
+Select **Pre DSI** to record the signal entering the master filter without
+changing local playback.
+
+The full stream uses about 49 Mbit/s on the wire: 46.56 Mbit/s of RTP
+payload and headers, plus UDP, IP and Ethernet framing. The SP-16 LINK port is
+100Base-TX, so use a wired network without other heavy traffic.
+
+Updating from 0.3.8 or earlier changes the input numbers: those versions put
+one mono track on each of inputs 1–16. Assign your DAW inputs again.
+
+To remove the audio device, click **Audio driver → Remove driver…** in DriftNet.
 
 For a sampler on **DriftOS 0.0.6-alpha**, turn on **DriftOS 0.0.6-alpha** in
 DriftNet's input panel. That build sends the two 16-track flows and no stereo
-buses, so the toggle records inputs 1–16 and leaves 17–22 silent. Turn it off
-for a DriftOS build with **Stereo Buses**.
+buses. Each pair carries the mono track on both sides and inputs 33–40 stay
+silent. Turn it off for a newer DriftOS build.
 
-Start with a 5 ms receive reserve and leave the device buffer at **Current**.
-Try **Adaptive** for a 4 ms starting reserve that can rise to 8 ms when the
-receiver detects interruptions or late packets. Try a 128- or 64-frame device
-buffer after a clean test with all tracks active. If interruptions persist,
-try a fixed 8 or 12 ms reserve. See [Mac setup and validation](mac/README.md).
+The receive reserve starts on **Adaptive**: 4 ms that can rise to 8 ms when
+the receiver detects interruptions or late packets. Leave the device buffer
+at **Current**. Try a 128- or 64-frame device buffer after a clean test with
+all tracks active. If interruptions persist, try a fixed 8 or 12 ms reserve.
+See [Mac setup and validation](mac/README.md).
 
 Audio is unencrypted. Only use Auto on a trusted network. Choose **OFF**
 on the SP-16 to disable discovery and streaming. **Mac IP** and **Multicast**
@@ -91,7 +114,7 @@ device in an isolated process. Run `mac/verify-package.sh` after a local
 build to repeat the checks without installing anything.
 
 After pulling changes, run `git submodule update --init --recursive` before
-building. Run `mac/test.sh 5` for a silent 22-channel loopback test.
+building. Run `mac/test.sh 5` for a silent 40-channel loopback test.
 
 ## License
 

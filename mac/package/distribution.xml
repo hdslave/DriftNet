@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+    <title>DriftNet @VERSION@</title>
+    <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="@ARCH@"/>
+    <volume-check>
+        <allowed-os-versions><os-version min="14.0"/></allowed-os-versions>
+    </volume-check>
+    <welcome file="welcome.html" mime-type="text/html"/>
+    <conclusion file="conclusion.html" mime-type="text/html"/>
+    <choices-outline><line choice="driftnet"/></choices-outline>
+    <choice id="driftnet" title="DriftNet"><pkg-ref id="com.hdslave.Spante.package"/></choice>
+    <pkg-ref id="com.hdslave.Spante.package" version="@VERSION@" onConclusion="none">DriftNet-component.pkg</pkg-ref>
+    <pkg-ref id="com.hdslave.Spante.package">
+        <must-close><app id="com.hdslave.Spante"/></must-close>
+    </pkg-ref>
+</installer-gui-script>

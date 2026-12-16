@@ -11,7 +11,7 @@
 #include <limits>
 #include <vector>
 
-constexpr size_t channels = 22;
+constexpr size_t channels = 40;
 
 int main(int argc, char** argv) {
     assert(argc == 2 || (argc == 3 && std::strcmp(argv[2], "--frames") == 0));
@@ -109,22 +109,35 @@ int main(int argc, char** argv) {
     AudioServerPlugInIOCycleInfo cycle {};
     if (argc == 3) {
         // One 64-frame callback of separation between host writes and reads.
+        // A receiver test writes 3750 callbacks at its own width: 16, 22 or
+        // 40 channels. Narrower sources fill the low channels and leave the
+        // rest of each device frame silent, as the receiver does.
+        std::vector<float> stream;
+        std::array<float, 4096> chunk;
+        for (size_t n; (n = std::fread(chunk.data(), sizeof(float), chunk.size(), stdin)) > 0;)
+            stream.insert(stream.end(), chunk.begin(), chunk.begin() + n);
+        constexpr size_t blocks = 3750;
+        const size_t width = stream.size() / (blocks * 64);
+        assert(width == 16 || width == 22 || width == channels);
+        assert(stream.size() == blocks * 64 * width);
         std::array<float, 64 * channels> incoming, previous {}, received;
-        size_t blocks = 0;
-        while (std::fread(incoming.data(), sizeof(float), incoming.size(), stdin) == incoming.size()) {
-            cycle.mOutputTime.mSampleTime = double(blocks * 64);
+        for (size_t block = 0; block < blocks; ++block) {
+            incoming.fill(0);
+            for (size_t frame = 0; frame < 64; ++frame)
+                std::copy_n(stream.data() + (block * 64 + frame) * width, width,
+                            incoming.data() + frame * channels);
+            cycle.mOutputTime.mSampleTime = double(block * 64);
             cycle.mInputTime.mSampleTime = cycle.mOutputTime.mSampleTime - 64;
             assert(!api.DoIOOperation(d, dev, output, 100, put, 64, &cycle, incoming.data(), nullptr));
             assert(!api.DoIOOperation(d, dev, input, 200, get, 64, &cycle, received.data(), nullptr));
             assert(received == previous);
             previous = incoming;
-            ++blocks;
         }
         cycle.mInputTime = cycle.mOutputTime;
         assert(!api.DoIOOperation(d, dev, input, 200, get, 64, &cycle, received.data(), nullptr));
-        assert(received == previous && blocks == 3750);
-        std::printf("PASS  network to DriftNet SP-16   %zu complete device callbacks   %zu matching samples\n",
-                    blocks, blocks * received.size());
+        assert(received == previous);
+        std::printf("PASS  network to DriftNet SP-16   %zu-channel source   %zu complete device callbacks   %zu matching samples\n",
+                    width, blocks, blocks * received.size());
     }
     unsigned long long words = 0;
     for (const auto n : {32u, 64u, 128u, 256u, 512u, 1024u}) {
@@ -182,5 +195,5 @@ int main(int argc, char** argv) {
     CFRelease(types);
     CFRelease(bundle);
     CFRelease(url);
-    std::printf("PASS  DriftNet SP-16   48 kHz   22 channels   %llu matching samples   32–1024 frames   stale slots and restart silent\n", words);
+    std::printf("PASS  DriftNet SP-16   48 kHz   40 channels   %llu matching samples   32–1024 frames   stale slots and restart silent\n", words);
 }

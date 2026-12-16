@@ -1,0 +1,36 @@
+name: mac
+on:
+  push:
+    branches: [main, "ci/**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build, probe and package
+        run: mac/build.sh
+      # Shared virtual machines stall for tens of milliseconds. The long
+      # reserve checks function here; check timing on a real Mac.
+      - name: Silent loopback test
+        run: mac/test.sh 100
+      - name: Install, upgrade, record, remove and reinstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.3.8 --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
+          mac/package/lifecycle.sh "out/DriftNet-$(uname -m).pkg" out/old/DriftNet-0.3.8-macOS-arm64.pkg
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriftNet-${{ matrix.os }}
+          path: out/DriftNet-arm64.pkg

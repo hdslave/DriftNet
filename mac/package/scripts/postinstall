@@ -1,0 +1,6 @@
+#!/bin/bash
+# Installer arguments: package, destination, target volume, startup root.
+# The new app and driver are already in place. Clear leftovers of earlier
+# releases, then load the new driver. A failure here never fails the install.
+"$(dirname "$0")/remove-driver.sh" --old "${3:-/}" || true
+exit 0

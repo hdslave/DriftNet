@@ -45,9 +45,7 @@ struct Device: Identifiable, Equatable {
     var id: String { name }
     var label: String { "\(name)  ·  \(channels) ch  /  \(rate) Hz" }
 
-    // Resolve the driver's stable UID once per device scan. The helper
-    // still needs the exact output name reported by this CoreAudio host.
-    static func outputName(forUID uid: String) -> String? {
+    static func id(forUID uid: String) -> AudioDeviceID? {
         var property = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
         var device = AudioDeviceID(kAudioObjectUnknown)
@@ -56,8 +54,24 @@ struct Device: Identifiable, Equatable {
             AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &property,
                 UInt32(MemoryLayout<CFString>.size), qualifier, &size, &device)
         }
-        guard status == noErr, device != kAudioObjectUnknown else { return nil }
-        return outputName(for: device)
+        return status == noErr && device != kAudioObjectUnknown ? device : nil
+    }
+
+    // Resolve the driver's stable UID once per device scan. The helper
+    // still needs the exact output name reported by this CoreAudio host.
+    static func outputName(forUID uid: String) -> String? { id(forUID: uid).flatMap(outputName) }
+
+    static func inputChannels(of device: AudioDeviceID) -> Int? {
+        var property = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyStreamConfiguration,
+            mScope: kAudioObjectPropertyScopeInput, mElement: kAudioObjectPropertyElementMain)
+        var size: UInt32 = 0
+        guard AudioObjectGetPropertyDataSize(device, &property, 0, nil, &size) == noErr,
+              size >= UInt32(MemoryLayout<AudioBufferList>.size) else { return nil }
+        let raw = UnsafeMutableRawPointer.allocate(byteCount: Int(size), alignment: MemoryLayout<AudioBufferList>.alignment)
+        defer { raw.deallocate() }
+        guard AudioObjectGetPropertyData(device, &property, 0, nil, &size, raw) == noErr else { return nil }
+        let list = UnsafeMutableAudioBufferListPointer(raw.assumingMemoryBound(to: AudioBufferList.self))
+        return list.reduce(0) { $0 + Int($1.mNumberChannels) }
     }
 
     static func defaultOutputName() -> String? {
@@ -85,7 +99,7 @@ struct Device: Identifiable, Equatable {
             guard row.count == 3, let n = Int(row[0]), let rate = Int(row[1]), n >= 2 else { return nil }
             let name = String(row[2])
             return Device(name: name, channels: n, rate: rate,
-                          isDriver: name == driverName && (n == 16 || n == 22) && rate == 48000,
+                          isDriver: name == driverName && [16, 22, 40].contains(n) && rate == 48000,
                           isDefault: name == defaultName)
         }
         let groups = Dictionary(grouping: devices, by: { $0.name })
@@ -99,14 +113,22 @@ struct Meter {
     var reserveMS: Int?
     var busPackets: Int?
     var busMissing = 0
+    var stereoPackets: Int?
+    var stereoMissing = 0
     var peaks = [Double](repeating: 0, count: 16)
-    var errors: Bool { under + overflow + missing + late + resets + busMissing > 0 }
+    var errors: Bool { under + overflow + missing + late + resets + busMissing + stereoMissing > 0 }
+    // The receiver counts packets and gaps on UDP 5010 and 5012 only for a
+    // stereo-layout sender (four L/R tracks per flow). Both stay zero for
+    // mono tracks on 5004 and 5006. Gaps alone mean 5010 and 5012 are blocked.
+    var stereoLayout: Bool { (stereoPackets ?? 0) > 0 || stereoMissing > 0 }
 
     static func parse(_ line: String) -> Meter? {
         let fields = line.split(separator: " ")
         let reserveMS: Int?
         var busPackets: Int?
         var busMissing = 0
+        var stereoPackets: Int?
+        var stereoMissing = 0
         switch (fields.first, fields.count) {
         case ("M1", 28): reserveMS = nil
         case ("M2", 29):
@@ -121,16 +143,31 @@ struct Meter {
             // A 16-channel sender has no bus timeline. Show the missing
             // port, but keep the track error counters meaningful.
             busMissing = received == 0 ? 0 : gaps
+        case ("M4", 57):
+            guard let ms = Int(fields[52]), ms == 0 || (2...100).contains(ms),
+                  let received = Int(fields[53]), received >= 0,
+                  let gaps = Int(fields[54]), gaps >= 0,
+                  let stereo = Int(fields[55]), stereo >= 0,
+                  let stereoGaps = Int(fields[56]), stereoGaps >= 0 else { return nil }
+            reserveMS = ms == 0 ? nil : ms
+            busPackets = received
+            busMissing = received == 0 ? 0 : gaps
+            // A sender without STEREO TRACKS uses the mono layout: the
+            // receiver counts nothing on UDP 5010 or 5012, and each pair
+            // carries the mono track on both channels, which is not an error.
+            stereoPackets = stereo
+            stereoMissing = stereoGaps
         default: return nil
         }
         let n = fields[1...11].compactMap { Int($0) }
-        let channels = busPackets == nil ? 16 : 22
+        let channels = stereoPackets != nil ? 40 : busPackets != nil ? 22 : 16
         let p = fields[12..<(12 + channels)].compactMap { Double($0) }
         guard n.count == 11, n.allSatisfy({ $0 >= 0 }), p.count == channels,
               p.allSatisfy({ $0.isFinite && $0 >= 0 }) else { return nil }
         return Meter(left: n[0], right: n[1], under: n[2], overflow: n[3], missing: n[4],
                      late: n[5], resets: n[6], quantum: n[7], ppm: n[8], catchup: n[9],
-                     frames: n[10], reserveMS: reserveMS, busPackets: busPackets, busMissing: busMissing, peaks: p)
+                     frames: n[10], reserveMS: reserveMS, busPackets: busPackets, busMissing: busMissing,
+                     stereoPackets: stereoPackets, stereoMissing: stereoMissing, peaks: p)
     }
 }
 
@@ -148,14 +185,23 @@ enum Mode: String, CaseIterable {
 
 enum Input: String, CaseIterable { case auto = "Auto", manual = "Mac IP", multicast = "Multicast" }
 
+// The receiver's output layout. Stereo uses 40 channels: track t on
+// 2t−1 (left) and 2t (right), then master, FX return, headphones and the
+// SP-16's dry input.
+enum Layout: Int {
+    case tracks = 16, buses = 22, stereo = 40
+    var channels: Int { rawValue }
+}
+
 enum StereoBus: Int, CaseIterable {
-    case master = 17, fx, phones
+    case master = 17, fx, phones, input
 
     var label: String {
         switch self {
         case .master: return "Master"
         case .fx: return "FX return"
         case .phones: return "Phones"
+        case .input: return "Input"
         }
     }
     var argument: String {
@@ -163,7 +209,12 @@ enum StereoBus: Int, CaseIterable {
         case .master: return "master"
         case .fx: return "fx"
         case .phones: return "phones"
+        case .input: return "input"
         }
+    }
+    // The dry input travels only in the stereo layout.
+    static func offered(in layout: Layout) -> [StereoBus] {
+        allCases.filter { $0 != .input || layout == .stereo }
     }
 }
 
@@ -172,6 +223,8 @@ struct Route {
     static let adaptiveReserve = -1
     static let adaptiveStart = 4
     static let adaptiveLimit = 8
+    // Fixed 5 ms was the default through 0.3.8.
+    static let formerDefaultReserve = 5
 
     var mode: Mode = .daw
     var device = ""
@@ -179,22 +232,30 @@ struct Route {
     var input: Input = .auto
     var unit: Sampler?
     var multicast: Bool { input == .multicast }
-    var reserve = 5
+    var reserve = Route.adaptiveReserve
     var period = 0
     // DriftOS 0.0.6-alpha sends the two 16-track flows and no stereo buses.
     // Force the original path so a 22-channel driver does not wait for 5008.
+    // A 40-channel driver keeps its pairs: each carries the mono track on
+    // both channels, and DriftNet asks the sender for no extra flows.
     var compatibility006 = false
-    var previewTrack = 0  // 0 = all strips, 1–16 = solo, 17–19 = stereo pairs.
+    var previewTrack = 0  // 0 = all strips, 1–16 = solo, 17–19 = stereo buses, 20 = dry input.
     var previewBus: StereoBus? { compatibility006 ? nil : StereoBus(rawValue: previewTrack) }
 
-    func usesBuses(devices: [Device]) -> Bool {
-        if compatibility006 { return false }
+    func layout(devices: [Device]) -> Layout {
         switch mode {
-        case .silent: return true
-        case .preview: return previewBus != nil
-        case .daw: return devices.contains { $0.name == device && $0.channels >= 22 }
+        case .silent, .preview: return compatibility006 ? .tracks : .stereo
+        case .daw:
+            let channels = devices.first { $0.name == device }?.channels ?? 0
+            if channels >= Layout.stereo.channels { return .stereo }
+            return channels >= Layout.buses.channels && !compatibility006 ? .buses : .tracks
         }
     }
+    func usesBuses(devices: [Device]) -> Bool { layout(devices: devices) != .tracks }
+    func usesStereo(devices: [Device]) -> Bool { layout(devices: devices) == .stereo }
+    // The control messages that ask the sender for UDP 5008, 5010 and 5012.
+    func requestsBuses(devices: [Device]) -> Bool { !compatibility006 && usesBuses(devices: devices) }
+    func requestsStereo(devices: [Device]) -> Bool { !compatibility006 && usesStereo(devices: devices) }
     var requestedPeriod: Int { mode == .preview ? 0 : period }
 
     func arguments(devices: [Device]) -> [String]? {
@@ -206,6 +267,7 @@ struct Route {
                     "--latency-ms", String(reserve == Self.adaptiveReserve ? Self.adaptiveStart : reserve), "--group",
                     multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
         if usesBuses(devices: devices) { args.append("--buses") }
+        if usesStereo(devices: devices) { args.append("--stereo") }
         if reserve == Self.adaptiveReserve { args += ["--max-latency-ms", String(Self.adaptiveLimit)] }
         if input == .auto, let unit { args += ["--source", unit.ip] }
         switch mode {
@@ -214,6 +276,7 @@ struct Route {
         case .preview:
             args.append("--preview")
             if let bus = previewBus {
+                guard StereoBus.offered(in: layout(devices: devices)).contains(bus) else { return nil }
                 args += ["--bus", bus.argument]
             } else if (1...16).contains(previewTrack) {
                 args += ["--track", String(previewTrack)]
@@ -241,14 +304,16 @@ struct Lines {
     }
 }
 
-// Track each port independently. A missing half should silence only
-// those eight channels, even if the outage outlasts the control timeout.
+// Track each port independently. A missing flow should silence only its
+// own tracks, even if the outage outlasts the control timeout.
 struct FlowActivity {
     var start: TimeInterval
     private var lower = -Double.infinity
     private var upper = -Double.infinity
     private var buses = -Double.infinity
+    private var stereo = -Double.infinity
     private var expectsBuses = false
+    private var expectsStereo = false
     init(start: TimeInterval) { self.start = start }
 
     mutating func record(_ next: Meter, after previous: Meter, at now: TimeInterval) {
@@ -256,6 +321,8 @@ struct FlowActivity {
         if next.right > previous.right { upper = now }
         expectsBuses = next.busPackets != nil
         if let n = next.busPackets, n > (previous.busPackets ?? 0) { buses = now }
+        expectsStereo = next.stereoPackets != nil
+        if let n = next.stereoPackets, n > (previous.stereoPackets ?? 0) { stereo = now }
     }
 
     func expired(at now: TimeInterval) -> Bool { now - max(start, lower, upper) > 7 }
@@ -266,6 +333,9 @@ struct FlowActivity {
         if now - lower >= 0.35 { return 5004 }
         if now - upper >= 0.35 { return 5006 }
         if expectsBuses && now - buses >= 0.35 { return 5008 }
+        // One report covers UDP 5010 and 5012 (tracks 9–16 in the stereo
+        // layout). If neither ever arrived, the sender uses the mono layout.
+        if expectsStereo && now - stereo >= 0.35 { return 5010 }
         return nil
     }
 }
@@ -314,6 +384,9 @@ struct ReceiverUpdate {
     var canStart: Bool { !scanning && route.arguments(devices: devices) != nil }
     private var process: Process?
     @Published private(set) var missingPort: Int?
+    @Published private(set) var driver = DriverStatus()
+    @Published private(set) var driverMessage: String?
+    static let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
     private let helper: URL
     private var sequence = 0
     private let defaults: UserDefaults
@@ -338,12 +411,18 @@ struct ReceiverUpdate {
         })
         route.ip = defaults.string(forKey: "interface") ?? ""
         route.compatibility006 = defaults.bool(forKey: "compatibility006")
-        let reserve = defaults.integer(forKey: "reserve")
+        var reserve = defaults.integer(forKey: "reserve")
+        // 0.3.8 and earlier saved the old 5 ms default on every start. Move
+        // that once to Adaptive. A later fixed choice is kept.
+        if !defaults.bool(forKey: "adaptiveDefault") {
+            if reserve == Route.formerDefaultReserve { reserve = Route.adaptiveReserve }
+            defaults.set(true, forKey: "adaptiveDefault")
+        }
         if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) { route.reserve = reserve }
     }
 
     var displayPeaks: [Double] {
-        let channels = route.usesBuses(devices: devices) ? 22 : 16
+        let channels = route.layout(devices: devices).channels
         return meter.peaks.count == channels ? meter.peaks : Array(repeating: 0, count: channels)
     }
 
@@ -391,6 +470,7 @@ struct ReceiverUpdate {
             p.standardOutput = output
             var devices: [Device] = []
             var errorText = ""
+            let driver = DriverStatus.current()
             do {
                 try p.run()
                 let data = output.fileHandleForReading.readDataToEndOfFile()
@@ -402,10 +482,38 @@ struct ReceiverUpdate {
             } catch { errorText = error.localizedDescription }
             DispatchQueue.main.async { [devices, errorText] in
                 self.devices = devices
+                self.driver = driver
                 self.chooseDevice()
                 self.message = errorText
                 self.scanning = false
             }
+        }
+    }
+
+    func refreshDriver() {
+        driverMessage = nil
+        driver = DriverStatus.current()
+    }
+
+    func removeDriver() {
+        guard !scanning else { return }
+        stop()
+        driverMessage = nil
+        guard let script = Bundle.main.path(forResource: "remove-driver", ofType: "sh") else {
+            driverMessage = "The removal script is missing. Reinstall DriftNet."
+            return
+        }
+        switch DriverRemoval.run(DriverRemoval.source(script: script)) {
+        case .cancelled: return
+        case .failed(let text): driverMessage = text
+        case .removed: break
+        }
+        driver = DriverStatus.current()
+        // Give macOS a moment to bring its audio devices back.
+        scanning = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            self.scanning = false
+            self.refresh()
         }
     }
 
@@ -473,7 +581,8 @@ struct ReceiverUpdate {
                     requested = true
                     flowStart = now
                     flow.start = now
-                    discovery?.begin(unit, buses: route.usesBuses(devices: devices))
+                    discovery?.begin(unit, buses: route.requestsBuses(devices: devices),
+                                     stereo: route.requestsStereo(devices: devices))
                 } else if requested && flow.expired(at: now) {
                     stop()
                     route.unit = nil
@@ -481,7 +590,13 @@ struct ReceiverUpdate {
                     return
                 }
             }
-            let missing = flow.missing(at: now)
+            // In 0.0.6-alpha mode the sender has no extra flows to miss. A
+            // track preview needs the bus flow only for the stereo layout.
+            let missing = flow.missing(at: now).flatMap { port -> Int? in
+                if route.compatibility006 && port >= 5008 { return nil }
+                if route.mode == .preview && route.previewBus == nil && port == 5008 { return nil }
+                return port
+            }
             if missing != missingPort { missingPort = missing }
             let active = flow.active(at: now) && next.frames > 0
             if receiving != active { receiving = active }

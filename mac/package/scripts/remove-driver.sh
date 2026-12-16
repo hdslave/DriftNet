@@ -1,0 +1,72 @@
+#!/bin/bash
+# Remove DriftNet's CoreAudio drivers and reload the audio system.
+#
+#   remove-driver.sh --all [ROOT]   every DriftNet driver (used by the app)
+#   remove-driver.sh --old [ROOT]   leftovers only: keep the current driver and
+#                                   app (used by the installer)
+#
+# A bundle is removed only if it identifies itself as DriftNet's own device.
+# Other vendors' drivers are never touched. With a ROOT other than / the
+# script works on that folder and leaves the running audio system alone.
+set -euo pipefail
+PATH=/usr/bin:/bin:/usr/sbin:/sbin
+
+mode=${1:-}
+root=${2:-/}
+root=${root%/}
+[[ $mode == --all || $mode == --old ]] || { echo "usage: remove-driver.sh --all|--old [ROOT]" >&2; exit 2; }
+if [[ -z $root && $(id -u) -ne 0 ]]; then
+    echo "Run this as an administrator: sudo $0 $mode" >&2
+    exit 1
+fi
+
+hal="$root/Library/Audio/Plug-Ins/HAL"
+driver="$hal/Spante16.driver"
+app="$root/Applications/DriftNet.app"
+
+# The lower-case bundle identifier, or nothing if the bundle has none.
+# Some macOS versions print plutil's errors as normal output, so go by its status.
+identifier() {
+    local id
+    id=$(plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2>/dev/null) || return 0
+    tr '[:upper:]' '[:lower:]' <<< "$id"
+}
+
+# One copy that cannot be removed must not keep the others, or stop the reload.
+failed=0
+remove() {
+    chflags -R nouchg "$1" 2>/dev/null || true # locked in Finder
+    if rm -rf "$1"; then
+        echo "Removed $1"
+    else
+        echo "Could not remove $1" >&2
+        failed=1
+    fi
+}
+
+shopt -s nullglob
+for bundle in "$hal"/*.driver; do
+    [[ -d $bundle && ! -L $bundle ]] || continue
+    id=$(identifier "$bundle")
+    name=$(basename "$bundle" | tr '[:upper:]' '[:lower:]')
+    # A damaged copy can lose its Info.plist. Then go by DriftNet's file name.
+    [[ $id == com.hdslave.spante16 || ( -z $id && $name == spante16*.driver ) ]] || continue
+    # -ef also matches the same folder under another spelling.
+    [[ $mode == --old && $bundle -ef $driver ]] && continue
+    remove "$bundle"
+done
+
+# Releases up to 0.3.3 installed the app as Spante.app.
+if [[ $mode == --old ]]; then
+    old="$root/Applications/Spante.app"
+    if [[ -d $old && ! -L $old && ! $old -ef $app && $(identifier "$old") == com.hdslave.spante ]]; then
+        remove "$old"
+    fi
+fi
+
+# coreaudiod keeps a driver loaded until it restarts. launchd starts it again
+# at once. If this fails, restarting the Mac has the same effect.
+if [[ -z $root ]]; then
+    killall coreaudiod 2>/dev/null || echo "Restart the Mac to finish."
+fi
+exit "$failed"

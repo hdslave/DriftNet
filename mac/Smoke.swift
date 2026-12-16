@@ -34,6 +34,44 @@ import AppKit
         print("PASS — display selection, fixed IPv4 endpoint and pairing page detection")
     }
 
+    // Check the driver advice and run the real removal script, through the
+    // same AppleScript the app uses, on a throwaway folder. No password, no
+    // change to the installed driver.
+    @MainActor static func checkDriver(_ home: URL) {
+        let app = "9.9.9"
+        func advice(_ installed: String?, _ loaded: Int?) -> String? {
+            DriverStatus(installed: installed, loaded: loaded).advice(app: app)
+        }
+        precondition(advice(app, 40) == nil && DriverStatus(installed: app, loaded: 40).health(app: app) == .ready)
+        precondition(advice(nil, nil)!.contains("not installed") && DriverStatus().health(app: app) == .absent)
+        precondition(advice(nil, 22)!.contains("removed") && advice(app, nil)!.contains("not loaded"))
+        precondition(advice(app, 22)!.contains("old 22-channel") && advice("0.3.8", 22)!.contains("0.3.8"))
+        for state in [DriverStatus(installed: nil, loaded: 22), DriverStatus(installed: app, loaded: nil),
+                      DriverStatus(installed: app, loaded: 22), DriverStatus(installed: "0.3.8", loaded: 40)] {
+            precondition(state.health(app: app) == .attention)
+        }
+        let files = FileManager.default
+        let root = home.appendingPathComponent("out/removal's \"test\" \(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        func bundle(_ name: String, _ id: String) -> URL {
+            let url = root.appendingPathComponent("Library/Audio/Plug-Ins/HAL/" + name)
+            try! files.createDirectory(at: url.appendingPathComponent("Contents"), withIntermediateDirectories: true)
+            try! PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": id], format: .xml, options: 0)
+                .write(to: url.appendingPathComponent("Contents/Info.plist"))
+            return url
+        }
+        let ours = bundle("Spante16.driver", "com.hdslave.Spante16"), other = bundle("Other.driver", "com.example.Other")
+        let script = home.appendingPathComponent("out/DriftNet.app/Contents/Resources/remove-driver.sh").path
+        let source = DriverRemoval.source(script: script, arguments: [root.path], administrator: false)
+        precondition(DriverRemoval.run(source) == .removed)
+        precondition(!files.fileExists(atPath: ours.path) && files.fileExists(atPath: other.path))
+        guard case .failed = DriverRemoval.run(DriverRemoval.source(script: "/missing", administrator: false)) else { fatalError() }
+        precondition(DriverRemoval.source(script: script).hasSuffix("with administrator privileges"))
+        let live = DriverStatus.current()
+        print("PASS — driver status advice and removal script; this Mac has driver", live.installed ?? "none",
+              "with", live.loaded ?? 0, "channels loaded")
+    }
+
     // Check audible preview arguments without starting playback on a real output.
     @MainActor static func checkPreview(_ b: Bridge, settings: UserDefaults) {
         let unit = Sampler(id: "1234567890abcdef", ip: "127.0.0.1", port: 1)
@@ -49,7 +87,8 @@ import AppKit
         b.route.period = 128
         let mix = b.route.arguments(devices: b.devices)!
         precondition(mix.contains("--live") && mix.contains("--device-exact") && mix.contains("--meters") &&
-                     mix.contains("--preview"))
+                     mix.contains("--preview") && mix.contains("--buses") && mix.contains("--stereo"))
+        precondition(b.route.requestsBuses(devices: b.devices) && b.route.requestsStereo(devices: b.devices))
         precondition(mix[mix.firstIndex(of: "--device")! + 1] == "Test speakers")
         precondition(mix[mix.firstIndex(of: "--source")! + 1] == unit.ip)
         precondition(!mix.contains("--silent") && !mix.contains("--multichannel") &&
@@ -61,10 +100,12 @@ import AppKit
         for bus in StereoBus.allCases {
             b.route.previewTrack = bus.rawValue
             let preview = b.route.arguments(devices: b.devices)!
-            precondition(preview.contains("--buses") && preview.contains("--preview") &&
+            precondition(preview.contains("--buses") && preview.contains("--stereo") && preview.contains("--preview") &&
                          preview[preview.firstIndex(of: "--bus")! + 1] == bus.argument && !preview.contains("--track"))
         }
-        b.route.previewTrack = 20
+        precondition(StereoBus.offered(in: .stereo) == StereoBus.allCases &&
+                     !StereoBus.offered(in: .buses).contains(.input) && !StereoBus.offered(in: .tracks).contains(.input))
+        b.route.previewTrack = 21
         precondition(!b.canStart)
         b.route.previewTrack = 16
         b.route.device = "DriftNet SP-16"
@@ -80,14 +121,26 @@ import AppKit
         let daw = b.route.arguments(devices: b.devices)!
         precondition(b.route.device == "DriftNet SP-16" && daw.contains("--multichannel") &&
                      !daw.contains("--track") && !daw.contains("--preview") && daw.contains("--device-frames"))
-        precondition(!daw.contains("--buses"))
+        precondition(!daw.contains("--buses") && !daw.contains("--stereo") && !b.route.requestsBuses(devices: b.devices))
         b.devices = Device.table("22\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")
         b.chooseDevice()
-        precondition(b.devices.first?.isDriver == true && b.route.arguments(devices: b.devices)!.contains("--buses"))
+        let daw22 = b.route.arguments(devices: b.devices)!
+        precondition(b.devices.first?.isDriver == true && daw22.contains("--buses") && !daw22.contains("--stereo"))
+        precondition(b.route.requestsBuses(devices: b.devices) && !b.route.requestsStereo(devices: b.devices))
+        precondition(b.displayPeaks.count == 22)
+        b.devices = Device.table("40\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")
+        b.chooseDevice()
+        let daw40 = b.route.arguments(devices: b.devices)!
+        precondition(b.devices.first?.isDriver == true && b.route.device == "DriftNet SP-16")
+        precondition(daw40.contains("--buses") && daw40.contains("--stereo") && daw40.contains("--multichannel"))
+        precondition(b.route.requestsBuses(devices: b.devices) && b.route.requestsStereo(devices: b.devices))
+        precondition(b.displayPeaks.count == 40)
         b.route.mode = .silent
         b.chooseDevice()
+        b.route.reserve = 5
         let silent = b.route.arguments(devices: b.devices)!
         precondition(silent.contains("--silent") && !silent.contains("--track") && !silent.contains("--preview"))
+        precondition(silent.contains("--buses") && silent.contains("--stereo"))
         precondition(!silent.contains("--max-latency-ms"))
         b.route.reserve = Route.adaptiveReserve
         let adaptive = b.route.arguments(devices: b.devices)!
@@ -102,25 +155,39 @@ import AppKit
         compat.compatibility006 = true
         precondition(!compat.usesBuses(devices: mixed))
         let compatDAW = compat.arguments(devices: mixed)!
-        precondition(compatDAW.contains("--multichannel") && !compatDAW.contains("--buses"))
+        precondition(compatDAW.contains("--multichannel") && !compatDAW.contains("--buses") && !compatDAW.contains("--stereo"))
+        // With a 40-channel driver the pairs stay in place. Each carries
+        // the mono track on both channels, and no extra flow is requested.
+        let stereoDriver = Device.table("40\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")
+        let compat40 = compat.arguments(devices: stereoDriver)!
+        precondition(compat40.contains("--buses") && compat40.contains("--stereo"))
+        precondition(!compat.requestsBuses(devices: stereoDriver) && !compat.requestsStereo(devices: stereoDriver))
         compat.mode = .silent
         let compatSilent = compat.arguments(devices: mixed)!
-        precondition(compatSilent.contains("--silent") && !compatSilent.contains("--buses"))
+        precondition(compatSilent.contains("--silent") && !compatSilent.contains("--buses") && !compatSilent.contains("--stereo"))
         compat.mode = .preview
         compat.device = "Test headphones"
-        compat.previewTrack = StereoBus.master.rawValue
-        precondition(compat.previewBus == nil && compat.arguments(devices: mixed) == nil)
+        for bus in [StereoBus.master, .input] {
+            compat.previewTrack = bus.rawValue
+            precondition(compat.previewBus == nil && compat.arguments(devices: mixed) == nil)
+        }
         compat.previewTrack = 3
         let compatTrack = compat.arguments(devices: mixed)!
         precondition(compatTrack.contains("--track") && !compatTrack.contains("--buses") &&
-                     !compatTrack.contains("--bus"))
+                     !compatTrack.contains("--bus") && !compatTrack.contains("--stereo"))
         compat.compatibility006 = false
+        let stereoTrack = compat.arguments(devices: mixed)!
+        precondition(stereoTrack.contains("--track") && stereoTrack.contains("--stereo") && stereoTrack.contains("--buses"))
         compat.previewTrack = StereoBus.master.rawValue
-        precondition(compat.arguments(devices: mixed)!.contains("--buses"))
+        let master = compat.arguments(devices: mixed)!
+        precondition(master.contains("--buses") && master.contains("--stereo"))
+        compat.previewTrack = StereoBus.input.rawValue
+        let input = compat.arguments(devices: mixed)!
+        precondition(input.contains("--stereo") && input[input.firstIndex(of: "--bus")! + 1] == "input")
         b.route = Route()
         b.devices = []
         b.samplers = []
-        print("PASS — stereo preview, explicit start, mix, 16 solos and separate DAW and silent routes")
+        print("PASS — stereo preview, explicit start, mix, 16 stereo solos and separate 16-, 22- and 40-channel routes, dry input preview")
     }
 
     @MainActor static func main() async throws {
@@ -133,6 +200,24 @@ import AppKit
         precondition(!flow.expired(at: 7.5) && flow.expired(at: 8.1))
         flow.record(Meter(left: 2, right: 3), after: Meter(left: 1, right: 2), at: 8.5)
         precondition(flow.missing(at: 8.5) == nil)
+        var stereo = FlowActivity(start: 0)
+        stereo.record(Meter(left: 1, right: 1, busPackets: 1, stereoPackets: 1), after: Meter(), at: 0)
+        stereo.record(Meter(left: 2, right: 2, busPackets: 2, stereoPackets: 1),
+                      after: Meter(left: 1, right: 1, busPackets: 1, stereoPackets: 1), at: 0.5)
+        precondition(stereo.missing(at: 0.5) == 5010)
+        stereo.record(Meter(left: 3, right: 3, busPackets: 2, stereoPackets: 2),
+                      after: Meter(left: 2, right: 2, busPackets: 2, stereoPackets: 1), at: 0.9)
+        precondition(stereo.missing(at: 0.9) == 5008)
+        stereo.record(Meter(left: 4, right: 4, busPackets: 3, stereoPackets: 3),
+                      after: Meter(left: 3, right: 3, busPackets: 2, stereoPackets: 2), at: 1.0)
+        precondition(stereo.missing(at: 1.0) == nil)
+        // A mono-layout sender never uses UDP 5010 or 5012.
+        var mono = FlowActivity(start: 0)
+        mono.record(Meter(left: 1, right: 1, busPackets: 1, stereoPackets: 0), after: Meter(), at: 0)
+        mono.record(Meter(left: 2, right: 2, busPackets: 2, stereoPackets: 0),
+                    after: Meter(left: 1, right: 1, busPackets: 1, stereoPackets: 0), at: 0.5)
+        precondition(mono.missing(at: 0.5) == 5010)
+        precondition(Meter(stereoPackets: 1).stereoLayout && !Meter(stereoPackets: 0).stereoLayout && !Meter().stereoLayout)
         var update = ReceiverUpdate()
         func meterLine(_ lower: Int, _ upper: Int) -> String {
             "M1 \(lower) \(upper) 0 0 0 0 0 128 0 0 64" + String(repeating: " 0", count: 16)
@@ -177,13 +262,47 @@ import AppKit
         precondition(Meter.parse(extendedMeter + " 4 0 4800")?.errors == false)
         precondition(Meter.parse(extendedMeter + " 4 12 0")?.peaks.count == 22)
         precondition(Meter.parse(extendedMeter + " 4 -1 0") == nil && Meter.parse(extendedMeter + " 0 1") == nil)
+        let stereoMeter = "M4" + meter + String(repeating: " 0.75", count: 22) + " 0.5 0.25"
+        precondition(stereoMeter.split(separator: " ").count + 5 == 57)
+        precondition(Meter.parse(stereoMeter + " 4 90 0 90 0")?.peaks.count == 40)
+        precondition(Meter.parse(stereoMeter + " 4 90 0 90 0")?.peaks.allSatisfy({ $0 == 0 || $0 == 0.75 || $0 == 0.5 || $0 == 0.25 }) == true)
+        precondition(Meter.parse(stereoMeter + " 4 90 0 90 0")?.peaks[38...] == [0.5, 0.25])
+        precondition(Meter.parse(stereoMeter + " 4 90 0 90 0")?.stereoPackets == 90)
+        precondition(Meter.parse(stereoMeter + " 4 91 0 90 0")?.busPackets == 91)
+        precondition(Meter.parse(stereoMeter + " 0 90 0 90 0")?.reserveMS == nil)
+        precondition(Meter.parse(stereoMeter + " 6 90 0 90 0")?.reserveMS == 6)
+        precondition(Meter.parse(stereoMeter + " 4 90 0 90 96")?.stereoMissing == 96)
+        precondition(Meter.parse(stereoMeter + " 4 90 0 90 96")?.errors == true)
+        // Nothing counted on UDP 5010 or 5012 means the mono layout, not
+        // missing audio. Gaps without packets mean a stereo sender whose
+        // 5010 and 5012 are blocked: tracks 9–16 are silent.
+        precondition(Meter.parse(stereoMeter + " 4 90 0 0 0").map { !$0.stereoLayout && !$0.errors } == true)
+        precondition(Meter.parse(stereoMeter + " 4 90 0 0 4800").map { $0.stereoLayout && $0.errors && $0.stereoMissing == 4800 } == true)
+        // The former 38-peak line is no longer accepted.
+        precondition(Meter.parse("M4" + meter + String(repeating: " 0.75", count: 22) + " 4 90 0 90 0") == nil)
+        precondition(Meter.parse(stereoMeter + " 4 0 4800 0 4800")?.busMissing == 0)
+        for bad in [" 4 90 0 -1 0", " 4 90 0 90", " 4 90 0 90 0 0", " 1 90 0 90 0", " 101 90 0 90 0"] {
+            precondition(Meter.parse(stereoMeter + bad) == nil)
+        }
+        precondition(Meter.parse("M3" + meter + String(repeating: " 0.75", count: 22) + " 4 90 0") == nil)
+        precondition(Route().reserve == Route.adaptiveReserve)
         let home = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let key = "DriftNetTest-" + UUID().uuidString
         let settings = UserDefaults(suiteName: key)!
         defer { settings.removePersistentDomain(forName: key) }
         let helper = home.appendingPathComponent("out/DriftNet.app/Contents/MacOS/spante-rx")
+        // 0.3.8 saved its 5 ms default on every start. Move it to Adaptive once.
+        settings.set(5, forKey: "reserve")
         let b = Bridge(helper: helper, defaults: settings, local: true)
+        precondition(b.route.reserve == Route.adaptiveReserve)
+        settings.set(5, forKey: "reserve")
+        precondition(Bridge(helper: helper, defaults: settings, local: true).route.reserve == 5)
+        settings.set(8, forKey: "reserve")
+        settings.removeObject(forKey: "adaptiveDefault")
+        precondition(Bridge(helper: helper, defaults: settings, local: true).route.reserve == 8)
+        settings.removeObject(forKey: "reserve")
         checkPreview(b, settings: settings)
+        checkDriver(home)
         let table = "16\t48000\tSpante 16\n16\t48000\tSPante 16\n16\t48000\tDriftNet SP-16\n"
         for name in ["Spante 16", "SPante 16", "DriftNet SP-16"] {
             b.devices = Device.table(table, driverName: name)
@@ -197,8 +316,15 @@ import AppKit
         b.devices = Device.table("32\t96000\tDriftNet SP-16\n16\t48000\tSpante 16\n", driverName: "Spante 16")
         b.chooseDevice()
         precondition(b.route.device == "Spante 16")
+        for channels in [16, 22, 40] {
+            b.devices = Device.table("\(channels)\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")
+            b.chooseDevice()
+            precondition(b.route.device == "DriftNet SP-16" && b.devices.first?.isDriver == true)
+        }
         for unknown in [Device.table(table), Device.table(table + table, driverName: "DriftNet SP-16"),
                         Device.table("16\t44100\tDriftNet SP-16\n", driverName: "DriftNet SP-16"),
+                        Device.table("40\t44100\tDriftNet SP-16\n", driverName: "DriftNet SP-16"),
+                        Device.table("38\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16"),
                         Device.table("32\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")] {
             b.devices = unknown
             b.chooseDevice()
@@ -251,23 +377,50 @@ import AppKit
         precondition(sender.read() == nil && other.read() == nil)
         sender.send(offer, to: mac)
         try await awaitPacket("SPANTE1 BUSES " + keyText)
+        try await awaitPacket("SPANTE1 STEREO " + keyText)
         try await awaitPacket("SPANTE1 PLAY " + keyText)
         print("PASS — automatic discovery, selection, challenge and source filtering")
         let source = Process()
         source.executableURL = home.appendingPathComponent("SPante/tx/spante-tx")
+        // Default: 16 stereo tracks, the buses and the dry input (-s -B -S).
+        // --bus-source sends 0.3.8-era mono tracks and buses, --legacy-source
+        // tracks alone.
         let legacy = CommandLine.arguments.contains("--legacy-source")
+        let busSource = CommandLine.arguments.contains("--bus-source")
+        let stereoSource = !legacy && !busSource
+        precondition(!legacy || !busSource)
         source.arguments = ["-g", "127.0.0.1", "-p", "5004", "-s", "-d", "19"]
         if !legacy { source.arguments?.append("-B") }
+        if stereoSource { source.arguments?.append("-S") }
         if !CommandLine.arguments.contains("--ordinary-source") { source.arguments?.append("-R") }
+        // --flow-gap drops UDP 5006, --bus-gap UDP 5008 and --stereo-gap
+        // UDP 5010 and 5012, each from second 4 to 13.
         let busGap = CommandLine.arguments.contains("--bus-gap")
-        let gap = CommandLine.arguments.contains("--flow-gap") || busGap
+        let stereoGap = CommandLine.arguments.contains("--stereo-gap")
+        let flowGap = CommandLine.arguments.contains("--flow-gap")
+        let gap = flowGap || busGap || stereoGap
         precondition(!legacy || !gap)
-        if gap { source.arguments?.append(busGap ? "-H" : "-G") }
+        precondition([flowGap, busGap, stereoGap].filter { $0 }.count <= 1 && (!stereoGap || stereoSource))
+        if gap { source.arguments?.append(busGap ? "-H" : stereoGap ? "-K" : "-G") }
+        // Every test channel carries a tone at 0.8: true L/R tracks in the
+        // stereo layout, or the mono track on both channels of its pair.
+        // Inputs 39–40 (the dry input) exist only in the stereo layout.
+        func expected(_ index: Int, _ value: Double) -> Bool {
+            let live = value > 0.79 && value < 0.81
+            if index >= 38 { return stereoSource ? live : value == 0 }
+            if index >= 32 { return legacy ? value == 0 : live }
+            return live
+        }
+        // The stereo layout carries four tracks per flow: UDP 5006 holds
+        // tracks 5–8 (inputs 9–16). The mono layout puts tracks 9–16 there.
+        let muted = busGap ? 32..<40 : stereoGap ? 16..<32 : stereoSource ? 8..<16 : 16..<32
+        let gapPort = busGap ? 5008 : stereoGap ? 5010 : 5006
+        let idlePort: Int? = legacy ? 5008 : busSource ? 5010 : nil
         try source.run()
         defer { if source.isRunning { source.terminate() } }
         var renderedView: NSView?
         var captured = false
-        var maxPeaks = [Double](repeating: 0, count: 22)
+        var maxPeaks = [Double](repeating: 0, count: 40)
         // End the measurement while the source is still running. A stopped
         // transmitter intentionally drains the last partial device buffer.
         let start = ProcessInfo.processInfo.systemUptime
@@ -280,10 +433,9 @@ import AppKit
         while ProcessInfo.processInfo.systemUptime - start < 15.1 {
             step += 1
             try await Task.sleep(nanoseconds: UInt64(1_000_000_000 / stepsPerSecond))
-            let muted = busGap ? 16..<22 : 8..<16
-            if gap && b.missingPort == (busGap ? 5008 : 5006) && b.receiving && b.meter.left > lastSurvivingPacket &&
-                b.meter.peaks.count == 22 && b.meter.peaks.enumerated().allSatisfy({ index, value in
-                    muted.contains(index) ? value == 0 : value > 0.79
+            if gap && b.missingPort == gapPort && b.receiving && b.meter.left > lastSurvivingPacket &&
+                b.meter.peaks.count == 40 && b.meter.peaks.enumerated().allSatisfy({ index, value in
+                    muted.contains(index) ? value == 0 : expected(index, value)
                 }) {
                 surviving += 1
                 lastSurvivingPacket = b.meter.left
@@ -311,6 +463,16 @@ import AppKit
                         .write(to: home.appendingPathComponent("out/DriftNet.png"))
                     captured = true
                 }
+                let panel = NSHostingView(rootView: DriverPanel(bridge: b) {}.environment(\.colorScheme, .dark)
+                    .background(Color(white: 0.16)))
+                panel.appearance = NSAppearance(named: .darkAqua)
+                panel.frame = CGRect(origin: .zero, size: panel.fittingSize)
+                panel.layoutSubtreeIfNeeded()
+                if let image = panel.bitmapImageRepForCachingDisplay(in: panel.bounds) {
+                    panel.cacheDisplay(in: panel.bounds, to: image)
+                    try image.representation(using: .png, properties: [:])?
+                        .write(to: home.appendingPathComponent("out/AudioDriver.png"))
+                }
             }
         }
         let report = b.meter
@@ -321,25 +483,41 @@ import AppKit
               "under", report.under, "overflow", report.overflow, "missing", report.missing, "late", report.late,
               "resets", report.resets, "extra ms", report.catchup, "peak ppm", report.ppm,
               "reserve", report.reserveMS ?? reserve, "ms")
-        print("Bus packets", report.busPackets ?? 0, "bus gaps", report.busMissing)
-        precondition(maxPeaks.count == 22)
+        print("Bus packets", report.busPackets ?? 0, "bus gaps", report.busMissing,
+              "stereo packets", report.stereoPackets ?? 0, "stereo gaps", report.stereoMissing)
+        // Keep the report if a check below stops the process.
+        fflush(stdout)
+        precondition(maxPeaks.count == 40 && report.peaks.count == 40)
+        // Every tick that reached the Mac also brought its other packets. A
+        // sender that was slow to launch sends fewer ticks, not fewer flows.
+        let ticks = max(report.left, report.right)
+        precondition(ticks >= 14000)
         if legacy {
-            precondition(report.busPackets == 0 && b.missingPort == 5008 && maxPeaks.suffix(6).allSatisfy({ $0 == 0 }))
-            print("PASS — legacy sender kept all 16 inputs active and the bus channels silent")
+            precondition(report.busPackets == 0 && report.stereoPackets == 0 && b.missingPort == 5008)
+            print("PASS — legacy sender kept all 16 tracks active on both sides of each pair and the bus channels silent")
         } else {
-            precondition((report.busPackets ?? 0) >= (busGap ? 5900 : 14900))
+            precondition((report.busPackets ?? 0) >= (busGap ? ticks - 9100 : ticks - 50))
+        }
+        if busSource {
+            precondition(report.stereoPackets == 0 && !report.stereoLayout && b.missingPort == 5010)
+            print("PASS — mono-layout sender kept each track on both channels of its pair, all three buses and a silent dry input")
+        } else if stereoSource {
+            // Two flows, one packet each per millisecond.
+            precondition(report.stereoLayout && (report.stereoPackets ?? 0) >= 2 * (stereoGap ? ticks - 9100 : ticks - 50))
+            precondition(report.stereoMissing == (stereoGap ? 2 * 9000 * 48 : 0) || (gap && !stereoGap))
         }
         precondition(report.busMissing == (busGap ? 9000 * 48 : 0))
-        print("All 22 peaks", maxPeaks)
+        print("All 40 peaks", maxPeaks)
         print("Rendered window", captured)
-        guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (gap && !busGap ? 5900 : 14900) && report.frames > 0 &&
-              maxPeaks.prefix(legacy ? 16 : 22).allSatisfy({ $0 > 0.79 && $0 < 0.81 }) else { print("Lost stream", b.running, b.message); b.stop(); exit(1) }
+        guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (flowGap ? 5000 : 14000) && report.frames > 0 &&
+              maxPeaks.enumerated().allSatisfy(expected) else { print("Lost stream", b.running, b.message); b.stop(); exit(1) }
         if gap {
-            precondition(surviving >= 60 && b.missingPort == nil)
-            precondition(report.missing == (busGap ? 0 : 9000 * 48) && report.resets == 0)
-            precondition(report.peaks.allSatisfy({ $0 > 0.79 }))
-            print(busGap ? "PASS — 16 tracks continued during a nine-second bus outage, then all 22 channels recovered" :
-                  "PASS — lower tracks and stereo buses continued during a nine-second upper flow outage, then all 22 channels recovered")
+            precondition(surviving >= 60 && b.missingPort == idlePort)
+            precondition(report.missing == (flowGap ? 9000 * 48 : 0) && report.resets == 0)
+            precondition(report.peaks.enumerated().allSatisfy(expected))
+            let lost = busGap ? "bus and dry input flow (UDP 5008)" : stereoGap ? "tracks 9–16 flows (UDP 5010 and 5012)" :
+                stereoSource ? "tracks 5–8 flow (UDP 5006)" : "tracks 9–16 flow (UDP 5006)"
+            print("PASS — the other flows continued during a nine-second outage of the \(lost), then all 40 channels recovered")
         }
         var renewals = 0
         while let (text, _, _) = sender.read() {
