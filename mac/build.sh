@@ -55,6 +55,10 @@ for item in items:
     item["BundleOverwriteAction"] = "upgrade"
     # Installing an older DriftNet must replace a newer one, not skip it.
     item["BundleIsVersionChecked"] = False
+    # The app's identifier changed in 0.5.1. With a strict identifier the
+    # installer leaves an earlier DriftNet.app in place and the new one never
+    # lands there.
+    item["BundleHasStrictIdentifier"] = False
 p.write_bytes(plistlib.dumps(items))
 PY
 installer="out/DriftNet-$(uname -m).pkg"

@@ -55,6 +55,7 @@ app_complete() {
     pkgutil --files com.hdslave.DriftNet.package >&2 || true
     return 1
 }
+echo "app $(plutil -extract CFBundleIdentifier raw -o - /Applications/DriftNet.app/Contents/Info.plist) $(installed /Applications/DriftNet.app)"
 app_complete "after the upgrade"
 echo "PASS  upgrade loaded the 40-channel driver, removed old copies and kept other drivers"
 
