@@ -9,7 +9,7 @@ pkgutil --expand-full "$pkg" "$stage/extracted"
 component="$stage/extracted/DriftNet-component.pkg"
 base="$component/Payload"
 app="$base/Applications/DriftNet.app"
-driver="$base/Library/Audio/Plug-Ins/HAL/Spante16.driver"
+driver="$base/Library/Audio/Plug-Ins/HAL/DriftNet.driver"
 python3 - "$stage/extracted" "$(uname -m)" <<'PY'
 import plistlib,sys,xml.etree.ElementTree as ET
 from pathlib import Path
@@ -19,7 +19,7 @@ root=unpacked/'Payload'
 info=ET.parse(unpacked/'PackageInfo').getroot()
 expected=plistlib.loads(Path("mac/Info.plist").read_bytes())
 assert info.get('version')==expected['CFBundleShortVersionString']
-assert info.get('install-location')=='/' and info.get('identifier')=='com.hdslave.Spante.package'
+assert info.get('install-location')=='/' and info.get('identifier')=='com.hdslave.DriftNet.package'
 # The installer runs one script, which clears old drivers and loads the new one.
 scripts=unpacked/'Scripts'
 assert {f.name for f in scripts.iterdir()}=={'postinstall','remove-driver.sh'}
@@ -31,16 +31,17 @@ gui=ET.parse(product/'Distribution').getroot()
 options=gui.find('options').attrib
 assert options['hostArchitectures']==sys.argv[2] and options['rootVolumeOnly']=='true'
 assert gui.find('volume-check/allowed-os-versions/os-version').get('min')==expected['LSMinimumSystemVersion']
-assert [a.get('id') for a in gui.iter('app')]==[expected['CFBundleIdentifier']]
+# The installer asks to quit DriftNet, running under its current or its earlier ID.
+assert [a.get('id') for a in gui.iter('app')]==[expected['CFBundleIdentifier'],'com.hdslave.Spante']
 for page in 'welcome','conclusion':
     assert (product/'Resources'/gui.find(page).get('file')).read_bytes()==(Path('mac/package/resources')/(page+'.html')).read_bytes()
 app='Applications/DriftNet.app/Contents/'
-driver='Library/Audio/Plug-Ins/HAL/Spante16.driver/Contents/'
-# Preserve the defaults domain and driver identity while checking the new display names.
-allowed={app+'MacOS/spante-rx'}
+driver='Library/Audio/Plug-Ins/HAL/DriftNet.driver/Contents/'
+# The app's and the driver's identities and names.
+allowed={app+'MacOS/driftnet-rx'}
 for prefix, name, executable, identifier in (
-    (app, 'DriftNet', 'DriftNet', 'com.hdslave.Spante'),
-    (driver, 'DriftNet SP-16', 'Spante16', 'com.hdslave.Spante16'),
+    (app, 'DriftNet', 'DriftNet', 'com.hdslave.DriftNet'),
+    (driver, 'DriftNet SP-16', 'DriftNet', 'com.hdslave.DriftNet.driver'),
 ):
     allowed.add(prefix+'MacOS/'+executable)
     allowed.update({prefix+'Info.plist',prefix+'_CodeSignature/CodeResources'})
@@ -68,14 +69,14 @@ codesign --verify --strict "$driver"
 cmp mac/Credits.rtf "$app/Contents/Resources/Credits.rtf"
 cmp mac/package/scripts/remove-driver.sh "$app/Contents/Resources/remove-driver.sh"
 test -x "$app/Contents/Resources/remove-driver.sh"
-for name in DriftNet spante-rx; do
+for name in DriftNet driftnet-rx; do
     cmp "out/DriftNet.app/Contents/MacOS/$name" "$app/Contents/MacOS/$name"
 done
-cmp out/Spante16.driver/Contents/MacOS/Spante16 "$driver/Contents/MacOS/Spante16"
+cmp out/DriftNet.driver/Contents/MacOS/DriftNet "$driver/Contents/MacOS/DriftNet"
 for binary in "$app"/Contents/MacOS/* "$driver"/Contents/MacOS/*; do
     lipo "$binary" -verify_arch "$(uname -m)"
     otool -L "$binary" | awk 'NR>1 && $1 !~ /^(@rpath\/libswift|\/System\/Library\/|\/usr\/lib\/)/ {print "Unexpected dependency", $1; exit 1}'
 done
 out/driver-probe "$driver"
-"$app/Contents/MacOS/spante-rx" --version
+"$app/Contents/MacOS/driftnet-rx" --version
 shasum -a 256 "$pkg"

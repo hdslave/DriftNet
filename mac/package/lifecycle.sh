@@ -9,7 +9,7 @@ pkg=${1:?new package} old=${2:?older package} old_channels=${3:-22}
 version=$(plutil -extract CFBundleShortVersionString raw -o - mac/Info.plist)
 installed() { plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/Info.plist"; }
 hal=/Library/Audio/Plug-Ins/HAL
-rx=out/DriftNet.app/Contents/MacOS/spante-rx
+rx=out/DriftNet.app/Contents/MacOS/driftnet-rx
 
 devices() { "$rx" --list-devices --device-table; }
 # Wait for coreaudiod to come back and offer (or drop) the device.
@@ -22,16 +22,17 @@ wait_for() { # expected "channels" or "none"
     done
     echo "FAIL  expected DriftNet SP-16: $1, found: ${found:-none}"; devices; ls -la "$hal"; exit 1
 }
-ours() { ls "$hal" | grep -ic spante16 || true; }
+# DriftNet's drivers, under the current file name or the one before 0.5.1.
+ours() { ls "$hal" | grep -icE '^(driftnet|spante16).*[.]driver$' || true; }
 
-make -C SPante/tx >/dev/null
+make -C protocol/tx >/dev/null
 clang++ -std=c++20 -Wall -Wextra -Werror -O2 mac/driver/Listen.cpp -framework CoreAudio -framework CoreFoundation -o out/driver-listen
 
 echo "== $(basename "$old") as users have it now"
 sudo installer -pkg "$old" -target /
 sudo killall coreaudiod || true
 wait_for "$old_channels"
-# Leftovers: a Finder copy of the driver, the app name used up to 0.3.3, and
+# Leftovers: a Finder copy of the older release's driver, the app name used up to 0.3.3, and
 # another vendor's driver that must survive.
 sudo ditto "$hal/Spante16.driver" "$hal/Spante16 2.driver"
 sudo ditto /Applications/DriftNet.app /Applications/Spante.app
@@ -43,7 +44,10 @@ echo "== upgrade, without a restart"
 sudo installer -pkg "$pkg" -target /
 wait_for 40
 [[ $(ours) == 1 && -d "$hal/OtherVendor.driver" && ! -e /Applications/Spante.app && -d /Applications/DriftNet.app ]]
-[[ $(installed "$hal/Spante16.driver") == "$version" && $(installed /Applications/DriftNet.app) == "$version" ]]
+[[ $(installed "$hal/DriftNet.driver") == "$version" && $(installed /Applications/DriftNet.app) == "$version" ]]
+# Nothing of the older release's names is left: its helper and its install record.
+[[ ! -e /Applications/DriftNet.app/Contents/MacOS/spante-rx ]]
+! pkgutil --pkg-info com.hdslave.Spante.package >/dev/null 2>&1
 echo "PASS  upgrade loaded the 40-channel driver, removed old copies and kept other drivers"
 
 echo "== record through the installed driver"
@@ -52,7 +56,7 @@ echo "== record through the installed driver"
     --group 127.0.0.1 --latency-ms 100 --seconds 20 2> out/lifecycle-rx.log &
 receiver=$!
 sleep 2
-SPante/tx/spante-tx -R -g 127.0.0.1 -p 5004 -s -B -N -d 18 2> out/lifecycle-tx.log &
+protocol/tx/driftnet-tx -R -g 127.0.0.1 -p 5004 -s -B -N -d 18 2> out/lifecycle-tx.log &
 sender=$!
 sleep 5
 out/driver-listen 5 || { cat out/lifecycle-rx.log out/lifecycle-tx.log; exit 1; }

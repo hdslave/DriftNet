@@ -28,7 +28,7 @@ int main(int argc, char** argv) {
     if (seconds < 1 || seconds > 60) return 2;
     AudioObjectPropertyAddress key {kAudioHardwarePropertyTranslateUIDToDevice, kAudioObjectPropertyScopeGlobal,
                                     kAudioObjectPropertyElementMain};
-    CFStringRef uid = CFSTR("com.hdslave.Spante16.device");
+    CFStringRef uid = CFSTR("com.hdslave.DriftNet.device");
     AudioObjectID device = kAudioObjectUnknown;
     UInt32 size = sizeof(device);
     if (AudioObjectGetPropertyData(kAudioObjectSystemObject, &key, sizeof(uid), &uid, &size, &device) || !device) {

@@ -8,9 +8,9 @@
     <welcome file="welcome.html" mime-type="text/html"/>
     <conclusion file="conclusion.html" mime-type="text/html"/>
     <choices-outline><line choice="driftnet"/></choices-outline>
-    <choice id="driftnet" title="DriftNet"><pkg-ref id="com.hdslave.Spante.package"/></choice>
-    <pkg-ref id="com.hdslave.Spante.package" version="@VERSION@" onConclusion="none">DriftNet-component.pkg</pkg-ref>
-    <pkg-ref id="com.hdslave.Spante.package">
-        <must-close><app id="com.hdslave.Spante"/></must-close>
+    <choice id="driftnet" title="DriftNet"><pkg-ref id="com.hdslave.DriftNet.package"/></choice>
+    <pkg-ref id="com.hdslave.DriftNet.package" version="@VERSION@" onConclusion="none">DriftNet-component.pkg</pkg-ref>
+    <pkg-ref id="com.hdslave.DriftNet.package">
+        <must-close><app id="com.hdslave.DriftNet"/><app id="com.hdslave.Spante"/></must-close>
     </pkg-ref>
 </installer-gui-script>

@@ -71,6 +71,17 @@ final class ControlPort {
 }
 
 final class Discovery {
+    // The first word of every control message. Releases before 0.5.1 used
+    // the older one; a unit that announces only that one is answered in it.
+    static let word = "DRIFTNET1"
+    static let olderWord = "SPANTE1"
+
+    // The word to use with a unit that has announced itself in `heard`,
+    // given the one chosen so far. The current word wins once heard.
+    static func choose(_ chosen: String?, heard: String) -> String {
+        chosen == word || heard == word ? word : heard
+    }
+
     private let queue = DispatchQueue(label: "DriftNet.Discovery", qos: .utility)
     private let socket: ControlPort
     private let timer: DispatchSourceTimer
@@ -78,6 +89,7 @@ final class Discovery {
     private let changed: ([Sampler]) -> Void
     private let busy: (Sampler) -> Void
     private var seen = [Sampler: TimeInterval]()
+    private var words = [Sampler: String]()
     private var published = [Sampler]()
     private var selected: Sampler?
     private var key: String?
@@ -127,13 +139,17 @@ final class Discovery {
     func end() {
         queue.sync {
             if let peer = selected, let key {
-                socket.send("SPANTE1 STOP " + key, to: peer)
+                socket.send(say("STOP " + key, to: peer), to: peer)
                 seen[peer] = ProcessInfo.processInfo.systemUptime
             }
             selected = nil
             key = nil
             scheduleTick()
         }
+    }
+
+    private func say(_ message: String, to peer: Sampler) -> String {
+        (words[peer] ?? Self.word) + " " + message
     }
 
     private static func token(_ s: String) -> Bool {
@@ -152,10 +168,14 @@ final class Discovery {
                 queue.asyncAfter(deadline: .now() + .milliseconds(80)) { source.resume() }
             }
             let parts = text.components(separatedBy: " ")
-            guard parts.count >= 3, parts[0] == "SPANTE1", Self.token(parts[2]), port > 0 else { continue }
+            guard parts.count >= 3, parts[0] == Self.word || parts[0] == Self.olderWord,
+                  Self.token(parts[2]), port > 0 else { continue }
             let peer = Sampler(id: parts[2], ip: ip, port: port)
             if parts[1] == "SP16", parts.count == 3 {
-                if seen.count < 32 || seen[peer] != nil { seen[peer] = now }
+                if seen.count < 32 || seen[peer] != nil {
+                    seen[peer] = now
+                    words[peer] = Self.choose(words[peer], heard: parts[0])
+                }
                 // If the link was interrupted, repeat the challenge for
                 // this exact sender. A reboot requires a fresh selection.
                 if peer == selected && key != nil {
@@ -178,20 +198,23 @@ final class Discovery {
 
     private func tick(at now: TimeInterval) {
         if let peer = selected, now >= nextSend {
-            if wantsBuses, let key { socket.send("SPANTE1 BUSES " + key, to: peer) }
+            if wantsBuses, let key { socket.send(say("BUSES " + key, to: peer), to: peer) }
             // NATIVE asks for the SP-16's own 44.1 kHz samples. A sender that
             // does not know it goes by STEREO.
             if wantsStereo, let key {
-                socket.send("SPANTE1 STEREO " + key, to: peer)
-                socket.send("SPANTE1 NATIVE " + key, to: peer)
+                socket.send(say("STEREO " + key, to: peer), to: peer)
+                socket.send(say("NATIVE " + key, to: peer), to: peer)
+                // And for one extra packet a tick that can replace a lost one.
+                socket.send(say("REPAIR " + key, to: peer), to: peer)
             }
-            socket.send(key.map { "SPANTE1 PLAY " + $0 } ?? "SPANTE1 SELECT " + peer.id, to: peer)
+            socket.send(say(key.map { "PLAY " + $0 } ?? "SELECT " + peer.id, to: peer), to: peer)
             nextSend = now + 0.7
             // An incoming datagram can trigger this send ahead of the
             // periodic tick. Give the next renewal its own deadline.
             scheduleTick()
         }
         seen = seen.filter { $0.key == selected || now - $0.value < 4.0 }
+        words = words.filter { seen[$0.key] != nil }
         let devices = seen.keys.sorted { ($0.ip, $0.id, $0.port) < ($1.ip, $1.id, $1.port) }
         if devices != published {
             published = devices

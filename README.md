@@ -3,7 +3,7 @@
 Record 16 stereo tracks plus the stereo master, send FX return, headphone
 mix and dry input from a TORAIZ SP-16 on a Mac over wired Ethernet.
 DriftNet finds the sampler and receives audio over the
-[SPante protocol](https://github.com/hdslave/SPante). One installer includes
+[DriftNet protocol](https://github.com/hdslave/DriftNet-protocol). One installer includes
 DriftNet and the **DriftNet SP-16** CoreAudio device for your DAW.
 
 **[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
@@ -85,10 +85,10 @@ DriftNet's input panel. That build sends the two 16-track flows and no stereo
 buses. Each pair carries the mono track on both sides and inputs 33–40 stay
 silent. Turn it off for a newer DriftOS build.
 
-The receive reserve starts on **Adaptive**: 5 ms that can rise to 12 ms when
-the receiver detects interruptions or late packets. Leave the device buffer
-at **Current**. Try a 128- or 64-frame device buffer after a clean test with
-all tracks active. If interruptions persist, try a fixed 20 ms reserve.
+The receive reserve starts on **Adaptive**, 8 ms. Every setting is a minimum:
+DriftNet lengthens it, up to 20 ms, before it runs short, and remembers the
+longer reserve for the next session. Leave the device buffer at **Current**.
+Try a 128- or 64-frame device buffer after a clean test with all tracks active.
 See [Mac setup and validation](mac/README.md).
 
 Audio is unencrypted. Only use Auto on a trusted network. Choose **OFF**
@@ -98,7 +98,7 @@ remain available for networks that block discovery broadcasts.
 ## Build the Mac package
 
 On macOS 14 or later with Xcode command-line tools, Rust and Python 3,
-clone with submodules to fetch the exact SPante revision used by this app.
+clone with submodules to fetch the exact protocol revision used by this app.
 
 ```sh
 git clone --recurse-submodules https://github.com/hdslave/DriftNet.git

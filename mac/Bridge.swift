@@ -35,8 +35,8 @@ struct Endpoint: Hashable, Identifiable {
 }
 
 struct Device: Identifiable, Equatable {
-    // The driver UID keeps its original spelling so DAWs and aggregate devices keep finding it.
-    static let driverUID = "com.hdslave.Spante16.device"
+    // DAWs and aggregate devices find the device by this ID.
+    static let driverUID = "com.hdslave.DriftNet.device"
     let name: String
     let channels: Int
     let rate: Int
@@ -115,6 +115,10 @@ struct Meter {
     var busMissing = 0
     var stereoPackets: Int?
     var stereoMissing = 0
+    // Lost packets rebuilt exactly from the repair packets. Not an error.
+    var repaired = 0
+    // Times the SP-16's own audio stood still. Nothing on the Mac can cover that.
+    var pauses = 0
     var peaks = [Double](repeating: 0, count: 16)
     var errors: Bool { under + overflow + missing + late + resets + busMissing + stereoMissing > 0 }
     // The receiver counts packets and gaps on UDP 5010 and 5012 only for a
@@ -129,6 +133,8 @@ struct Meter {
         var busMissing = 0
         var stereoPackets: Int?
         var stereoMissing = 0
+        var repaired = 0
+        var pauses = 0
         switch (fields.first, fields.count) {
         case ("M1", 28): reserveMS = nil
         case ("M2", 29):
@@ -143,7 +149,13 @@ struct Meter {
             // A 16-channel sender has no bus timeline. Show the missing
             // port, but keep the track error counters meaningful.
             busMissing = received == 0 ? 0 : gaps
-        case ("M4", 57):
+        case ("M4", 57), ("M6", 59):
+            if fields.count == 59 {
+                guard let rebuilt = Int(fields[57]), rebuilt >= 0,
+                      let stops = Int(fields[58]), stops >= 0 else { return nil }
+                repaired = rebuilt
+                pauses = stops
+            }
             guard let ms = Int(fields[52]), ms == 0 || (2...100).contains(ms),
                   let received = Int(fields[53]), received >= 0,
                   let gaps = Int(fields[54]), gaps >= 0,
@@ -167,7 +179,8 @@ struct Meter {
         return Meter(left: n[0], right: n[1], under: n[2], overflow: n[3], missing: n[4],
                      late: n[5], resets: n[6], quantum: n[7], ppm: n[8], catchup: n[9],
                      frames: n[10], reserveMS: reserveMS, busPackets: busPackets, busMissing: busMissing,
-                     stereoPackets: stereoPackets, stereoMissing: stereoMissing, peaks: p)
+                     stereoPackets: stereoPackets, stereoMissing: stereoMissing,
+                     repaired: repaired, pauses: pauses, peaks: p)
     }
 }
 
@@ -219,10 +232,14 @@ enum StereoBus: Int, CaseIterable {
 }
 
 struct Route {
-    static let fixedReserves = [2, 3, 4, 5, 6, 8, 10, 12, 20]
+    // A real SP-16 delivers packets up to 2.3 ms late, so 2 and 3 ms always
+    // dropped out sooner or later.
+    static let fixedReserves = [4, 5, 6, 8, 10, 12, 20]
     static let adaptiveReserve = -1
-    static let adaptiveStart = 5
-    static let adaptiveLimit = 12
+    static let adaptiveStart = 8
+    // Every choice is a minimum. The receiver lengthens its queue, which is
+    // not audible, when it comes close to running dry.
+    static let reserveLimit = 20
     // Fixed 5 ms was the default through 0.3.8.
     static let formerDefaultReserve = 5
 
@@ -233,6 +250,9 @@ struct Route {
     var unit: Sampler?
     var multicast: Bool { input == .multicast }
     var reserve = Route.adaptiveReserve
+    // What this Mac needed in earlier sessions, 0 = nothing learned.
+    var learned = 0
+    var startReserve: Int { max(reserve == Self.adaptiveReserve ? Self.adaptiveStart : reserve, learned) }
     var period = 0
     // DriftOS 0.0.6-alpha sends the two 16-track flows and no stereo buses.
     // Force the original path so a 22-channel driver does not wait for 5008.
@@ -264,11 +284,11 @@ struct Route {
               input != .auto || unit != nil,
               !multicast || !ip.isEmpty else { return nil }
         var args = ["--split", "--live", "--meters", "--device-exact", "--device", device,
-                    "--latency-ms", String(reserve == Self.adaptiveReserve ? Self.adaptiveStart : reserve), "--group",
+                    "--latency-ms", String(startReserve),
+                    "--max-latency-ms", String(max(Self.reserveLimit, startReserve)), "--group",
                     multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
         if usesBuses(devices: devices) { args.append("--buses") }
-        if usesStereo(devices: devices) { args.append("--stereo") }
-        if reserve == Self.adaptiveReserve { args += ["--max-latency-ms", String(Self.adaptiveLimit)] }
+        if usesStereo(devices: devices) { args += ["--stereo", "--repair"] }
         if input == .auto, let unit { args += ["--source", unit.ip] }
         switch mode {
         case .daw: args.append("--multichannel")
@@ -354,7 +374,7 @@ struct ReceiverUpdate {
                 flow.record(next, after: meter ?? Meter(), at: now)
                 meter = next
                 changed = true
-            } else if line.hasPrefix("SPante scheduler fallback") {
+            } else if line.hasPrefix("DriftNet scheduler fallback") {
                 message = "Real-time scheduling unavailable. Using interactive priority."
                 changed = true
             } else if line.hasPrefix("Error:") || line.contains("panicked") {
@@ -366,6 +386,69 @@ struct ReceiverUpdate {
     }
 }
 
+// What went wrong and when, in ~/Library/Logs/DriftNet/DriftNet.log. The meters
+// forget it on Stop, and a gap heard in the DAW may not be DriftNet's at all.
+final class History {
+    static let standard = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Library/Logs/DriftNet/DriftNet.log")
+    private let file: URL?
+    private let queue = DispatchQueue(label: "DriftNet.history", qos: .utility)
+    private let clock = ISO8601DateFormatter()
+    private var last = Meter()
+    private var written: TimeInterval = 0
+
+    init(file: URL?) {
+        self.file = file
+        clock.timeZone = .current
+    }
+
+    static func summary(_ m: Meter) -> String {
+        "underruns \(m.under), late \(m.late), gap frames \(m.missing + m.busMissing + m.stereoMissing), " +
+        "repaired \(m.repaired), SP-16 pauses \(m.pauses), overflows \(m.overflow), restarts \(m.resets)" + (m.reserveMS.map { ", reserve \($0) ms" } ?? "")
+    }
+
+    private static func faults(_ m: Meter) -> [Int] {
+        [m.under, m.late, m.missing + m.busMissing + m.stereoMissing, m.overflow, m.resets, m.pauses, m.reserveMS ?? 0]
+    }
+
+    // One line when a fault counter or the reserve moves, at most one a
+    // second. Repaired packets are in the line, but cost no audio.
+    func record(_ next: Meter, at now: TimeInterval) {
+        if next.frames < last.frames { last = Meter() }
+        guard next.frames > 0, now - written >= 1, Self.faults(next) != Self.faults(last) else { return }
+        let first = last.frames == 0
+        last = next
+        guard !first || next.errors else { return }
+        written = now
+        note(Self.summary(next))
+    }
+
+    func finish(_ m: Meter, seconds: TimeInterval) {
+        note("stop after \(Int(max(0, seconds))) s: " + Self.summary(m))
+        last = Meter()
+    }
+
+    func note(_ text: String) {
+        guard let file else { return }
+        let line = Data((clock.string(from: Date()) + " " + text + "\n").utf8)
+        queue.async {
+            let files = FileManager.default
+            try? files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            // Keep one older file of up to 1 MB.
+            if let size = try? files.attributesOfItem(atPath: file.path)[.size] as? Int, size > 1_000_000 {
+                let old = file.appendingPathExtension("old")
+                try? files.removeItem(at: old)
+                try? files.moveItem(at: file, to: old)
+            }
+            if !files.fileExists(atPath: file.path) { files.createFile(atPath: file.path, contents: nil) }
+            guard let handle = try? FileHandle(forWritingTo: file) else { return }
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: line)
+        }
+    }
+}
+
 @MainActor final class Bridge: ObservableObject {
     @Published var route = Route()
     @Published var samplers: [Sampler] = []
@@ -373,6 +456,8 @@ struct ReceiverUpdate {
     private var requested = false
     private var activity: NSObjectProtocol?
     private var flowStart: TimeInterval = 0
+    private var startReserve = 0
+    private let history: History
     @Published var devices: [Device] = []
     @Published var interfaces: [Endpoint] = []
     @Published var meter = Meter()
@@ -394,7 +479,25 @@ struct ReceiverUpdate {
     private var sequence = 0
     private let defaults: UserDefaults
 
+    // The app's ID before 0.5.1: its saved settings are carried over once.
+    static let olderDomain = "com.hdslave.Spante"
+
+    // Copies the settings saved under `domain` that `defaults` does not have
+    // yet. Once only: a setting changed later is never overwritten.
+    static func carryOver(from domain: String, into defaults: UserDefaults) {
+        guard !defaults.bool(forKey: "carriedOver") else { return }
+        defaults.set(true, forKey: "carriedOver")
+        let name = domain as CFString
+        let keys = CFPreferencesCopyKeyList(name, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) as? [String] ?? []
+        for key in keys where defaults.object(forKey: key) == nil {
+            if let value = CFPreferencesCopyAppValue(key as CFString, name) { defaults.set(value, forKey: key) }
+        }
+    }
+
     init(helper: URL, defaults: UserDefaults = .standard, local: Bool = false) {
+        // Tests keep out of the user's log and settings.
+        history = History(file: local ? nil : History.standard)
+        if !local { Self.carryOver(from: Self.olderDomain, into: defaults) }
         self.helper = helper
         self.defaults = defaults
         discovery = Discovery(local: local, changed: { [weak self] units in
@@ -421,12 +524,27 @@ struct ReceiverUpdate {
             if reserve == Route.formerDefaultReserve { reserve = Route.adaptiveReserve }
             defaults.set(true, forKey: "adaptiveDefault")
         }
-        if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) { route.reserve = reserve }
+        if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) {
+            route.reserve = reserve
+            route.learned = min(max(defaults.integer(forKey: "neededReserve"), 0), Route.reserveLimit)
+        }
     }
 
     var displayPeaks: [Double] {
         let channels = route.layout(devices: devices).channels
         return meter.peaks.count == channels ? meter.peaks : Array(repeating: 0, count: channels)
+    }
+
+    // A new choice starts over from that value.
+    func choose(reserve: Int) {
+        guard !running, reserve != route.reserve else { return }
+        route.reserve = reserve
+        learn(0)
+    }
+
+    private func learn(_ ms: Int) {
+        route.learned = ms
+        defaults.set(ms, forKey: "neededReserve")
     }
 
     var discoveryAvailable: Bool { discovery != nil }
@@ -538,11 +656,14 @@ struct ReceiverUpdate {
         p.standardOutput = output
         p.standardError = output
         message = ""
+        startReserve = route.startReserve
         do { try p.run() } catch { message = error.localizedDescription; return }
         sequence += 1
         let run = sequence
         process = p
         running = true
+        history.note("start \(route.mode.rawValue), \(route.device), reserve \(startReserve) ms" +
+                     (route.unit.map { ", SP-16 \($0.ip)" } ?? ""))
         requested = false
         flowStart = ProcessInfo.processInfo.systemUptime
         missingPort = nil
@@ -607,11 +728,25 @@ struct ReceiverUpdate {
             if missing != missingPort { missingPort = missing }
             let active = flow.active(at: now) && next.frames > 0
             if receiving != active { receiving = active }
+            if route.mode == .daw, let ms = next.reserveMS, ms > startReserve, ms > route.learned { learn(ms) }
+            history.record(next, at: now)
             meter = next
         }
     }
 
+    // After ten minutes in which the learned reserve did not have to grow, try
+    // 1 ms less next time. Stopping the SP-16 counts an underrun, but no growth.
+    private func finish() {
+        history.finish(meter, seconds: ProcessInfo.processInfo.systemUptime - flowStart)
+        guard route.mode == .daw, route.learned > 0, meter.frames > 48_000 * 600,
+              meter.reserveMS == startReserve else { return }
+        var lower = route
+        lower.learned = 0
+        learn(route.learned - 1 > lower.startReserve ? route.learned - 1 : 0)
+    }
+
     func stop() {
+        if running { finish() }
         if requested { discovery?.end(); requested = false }
         if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
         sequence += 1

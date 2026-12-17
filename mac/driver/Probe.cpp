@@ -51,7 +51,7 @@ int main(int argc, char** argv) {
     CFRelease(name);
     CFStringRef uid = nullptr;
     read(dev, kAudioDevicePropertyDeviceUID, uid);
-    assert(CFEqual(uid, CFSTR("com.hdslave.Spante16.device")));
+    assert(CFEqual(uid, CFSTR("com.hdslave.DriftNet.device")));
     const AudioObjectPropertyAddress translate {kAudioPlugInPropertyTranslateUIDToDevice,
                                                 kAudioObjectPropertyScopeGlobal, 0};
     AudioObjectID resolved = kAudioObjectUnknown;

@@ -100,9 +100,8 @@ struct Reply {
     }
 };
 
-// Installed identifiers keep their original spelling so upgrades replace the same bundle and
-// DAW projects and aggregate devices still find the device by UID.
-CFStringRef uid() { return CFSTR("com.hdslave.Spante16.device"); }
+// DAW projects and aggregate devices find the device by this UID.
+CFStringRef uid() { return CFSTR("com.hdslave.DriftNet.device"); }
 
 OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier, Reply r) {
     if (!a || !r.used) return invalid;
@@ -134,7 +133,7 @@ OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier,
     }
     if (obj == plugin) {
         switch (key) {
-            case kAudioPlugInPropertyBundleID: return r.text(CFSTR("com.hdslave.Spante16"));
+            case kAudioPlugInPropertyBundleID: return r.text(CFSTR("com.hdslave.DriftNet.driver"));
             case kAudioPlugInPropertyResourceBundle: return r.text(CFSTR(""));
             case kAudioPlugInPropertyDeviceList: return r.ids({device});
             case kAudioPlugInPropertyBoxList:
@@ -155,7 +154,7 @@ OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier,
     if (obj == device) {
         switch (key) {
             case kAudioDevicePropertyDeviceUID: return r.text(uid());
-            case kAudioDevicePropertyModelUID: return r.text(CFSTR("com.hdslave.Spante16.model"));
+            case kAudioDevicePropertyModelUID: return r.text(CFSTR("com.hdslave.DriftNet.model"));
             case kAudioDevicePropertyTransportType: return r.number(kAudioDeviceTransportTypeVirtual);
             case kAudioDevicePropertyRelatedDevices: return r.ids({device});
             case kAudioDevicePropertyDeviceIsAlive:

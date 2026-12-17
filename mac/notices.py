@@ -12,7 +12,7 @@ def command(*args):
 target = next(line.split()[1] for line in command("rustc", "-vV").splitlines()
               if line.startswith("host:"))
 metadata = json.loads(command(
-    "cargo", "metadata", "--locked", "--offline", "--manifest-path", "SPante/rx/Cargo.toml",
+    "cargo", "metadata", "--locked", "--offline", "--manifest-path", "protocol/rx/Cargo.toml",
     "--format-version", "1", "--filter-platform", target, "--features", "live",
 ))
 packages = {p["id"]: p for p in metadata["packages"]}
@@ -29,7 +29,7 @@ while queue:
         if any(kind["kind"] is None for kind in dep["dep_kinds"]):
             queue.append(dep["pkg"])
 
-notices = ["DriftNet · SPante receiver dependencies", ""]
+notices = ["DriftNet receiver dependencies", ""]
 for ident in sorted(seen - {root}, key=lambda k: (packages[k]["name"], packages[k]["version"])):
     p = packages[ident]
     directory = Path(p["manifest_path"]).parent

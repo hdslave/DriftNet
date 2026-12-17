@@ -2,14 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
- <key>CFBundleIdentifier</key><string>com.hdslave.Spante</string>
+ <key>CFBundleIdentifier</key><string>com.hdslave.DriftNet</string>
  <key>CFBundleExecutable</key><string>DriftNet</string>
  <key>CFBundleName</key><string>DriftNet</string>
  <key>CFBundleDisplayName</key><string>DriftNet</string>
  <key>CFBundlePackageType</key><string>APPL</string>
  <key>CFBundleIconFile</key><string>DriftNet.icns</string>
- <key>CFBundleShortVersionString</key><string>0.5.0</string>
- <key>CFBundleVersion</key><string>14</string>
+ <key>CFBundleShortVersionString</key><string>0.5.1</string>
+ <key>CFBundleVersion</key><string>15</string>
  <key>LSMinimumSystemVersion</key><string>14.0</string>
  <key>NSHighResolutionCapable</key><true/>
  <key>NSLocalNetworkUsageDescription</key><string>DriftNet finds your SP-16, receives its tracks and stereo buses and checks for DriftOS Web Display on your local network.</string>

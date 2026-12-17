@@ -21,7 +21,7 @@ if [[ -z $root && $(id -u) -ne 0 ]]; then
 fi
 
 hal="$root/Library/Audio/Plug-Ins/HAL"
-driver="$hal/Spante16.driver"
+driver="$hal/DriftNet.driver"
 app="$root/Applications/DriftNet.app"
 
 # The lower-case bundle identifier, or nothing if the bundle has none.
@@ -49,19 +49,30 @@ for bundle in "$hal"/*.driver; do
     [[ -d $bundle && ! -L $bundle ]] || continue
     id=$(identifier "$bundle")
     name=$(basename "$bundle" | tr '[:upper:]' '[:lower:]')
-    # A damaged copy can lose its Info.plist. Then go by DriftNet's file name.
-    [[ $id == com.hdslave.spante16 || ( -z $id && $name == spante16*.driver ) ]] || continue
+    # The current identifier, or the one releases before 0.5.1 used. A
+    # damaged copy can lose its Info.plist: then go by those file names,
+    # with Finder's copies ("DriftNet 2.driver"), and nothing longer.
+    if [[ -n $id ]]; then
+        [[ $id == com.hdslave.driftnet.driver || $id == com.hdslave.spante16 ]] || continue
+    else
+        [[ $name == driftnet.driver || $name == "driftnet "*.driver || $name == spante16*.driver ]] || continue
+    fi
     # -ef also matches the same folder under another spelling.
     [[ $mode == --old && $bundle -ef $driver ]] && continue
     remove "$bundle"
 done
 
-# Releases up to 0.3.3 installed the app as Spante.app.
+# Releases up to 0.3.3 installed the app under its older name.
 if [[ $mode == --old ]]; then
     old="$root/Applications/Spante.app"
     if [[ -d $old && ! -L $old && ! $old -ef $app && $(identifier "$old") == com.hdslave.spante ]]; then
         remove "$old"
     fi
+fi
+
+# Releases before 0.5.1 recorded the install under an older package ID.
+if [[ $mode == --old && -z $root && $(id -u) -eq 0 ]]; then
+    pkgutil --forget com.hdslave.Spante.package >/dev/null 2>&1 || true
 fi
 
 # coreaudiod keeps a driver loaded until it restarts. launchd starts it again

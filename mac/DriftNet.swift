@@ -143,7 +143,7 @@ struct Content: View {
     // Ports DriftNet listens on. In 0.0.6-alpha mode only the track flows arrive.
     private var networkPorts: String {
         let route = bridge.route
-        if route.requestsStereo(devices: bridge.devices) { return "L24   /   UDP 5004 + 5006 + 5008 + 5010 + 5012" }
+        if route.requestsStereo(devices: bridge.devices) { return "L24   /   UDP 5004 + 5006 + 5008 + 5010 + 5012 + 5014" }
         if route.requestsBuses(devices: bridge.devices) { return "L24   /   UDP 5004 + 5006 + 5008" }
         return "L24   /   UDP 5004 + 5006"
     }
@@ -154,7 +154,8 @@ struct Content: View {
 
     private func counter(_ title: String, _ value: String, bad: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            caption(title).lineLimit(1).frame(height: 12)
+            // May reach into the gap beside it, but is never cut short.
+            caption(title).lineLimit(1).fixedSize().frame(height: 12)
             Text(value).font(.system(size: 14, weight: .medium, design: .monospaced))
                 .foregroundStyle(bad ? Color.orange : .white).lineLimit(1).minimumScaleFactor(0.72)
                 .frame(height: 17)
@@ -254,11 +255,18 @@ struct Content: View {
             }.labelsHidden().frame(maxWidth: .infinity)
             HStack(spacing: 6) {
                 Text("Reserve")
-                Picker("Receiver reserve", selection: $bridge.route.reserve) {
+                Picker("Receiver reserve", selection: Binding(get: { bridge.route.reserve },
+                                                              set: { bridge.choose(reserve: $0) })) {
                     let reserve = bridge.running ? bridge.meter.reserveMS : nil
                     Text(reserve.map { "\($0) ms · auto" } ?? "Adaptive").tag(Route.adaptiveReserve)
-                    ForEach(Route.fixedReserves, id: \.self) { n in Text("\(n) ms").tag(n) }
-                }.labelsHidden().frame(width: 111)
+                    ForEach(Route.fixedReserves, id: \.self) { n in
+                        // A choice is a minimum: show what is in use once it grows.
+                        let grown = n == bridge.route.reserve ? reserve ?? n : n
+                        Text(grown > n ? "\(grown) ms · auto" : "\(n) ms").tag(n)
+                    }
+                }.help(bridge.running ? "Stop routing to choose another reserve."
+                       : "The least audio kept ready. DriftNet raises it by itself before it runs short.")
+                .labelsHidden().frame(width: 111).disabled(bridge.running)
                 if bridge.route.mode == .preview {
                     Text("Listen")
                     Picker("Preview tracks", selection: $bridge.route.previewTrack) {
@@ -309,9 +317,13 @@ struct Content: View {
                 Text("Connect a two-channel output or enable your Mac speakers, then click Refresh devices.")
             } else if bridge.running && bridge.route.requestedPeriod != 0 && bridge.meter.quantum != 0 && bridge.route.requestedPeriod != bridge.meter.quantum {
                 Text("Device period differs from the request. Check the actual frame count below.").foregroundStyle(.orange)
+            } else if bridge.running && bridge.meter.pauses > 0 && bridge.meter.pauses >= bridge.meter.under {
+                let count = bridge.meter.pauses
+                Text("The SP-16's own audio paused \(count == 1 ? "once" : "\(count) times"), so there was nothing to receive. A longer reserve doesn't help. Lighten the project on the SP-16.")
+                    .foregroundStyle(.orange)
             } else if bridge.running && bridge.meter.errors {
-                if let ms = bridge.meter.reserveMS, ms < Route.adaptiveLimit {
-                    Text("An interruption was detected. The adaptive receive reserve is \(ms) ms.").foregroundStyle(.orange)
+                if let ms = bridge.meter.reserveMS, ms < Route.reserveLimit {
+                    Text("An interruption was detected. The receive reserve is now \(ms) ms.").foregroundStyle(.orange)
                 } else {
                     Text("Audio interruptions detected. Check Ethernet and CPU load, then try a larger reserve.").foregroundStyle(.orange)
                 }
@@ -385,6 +397,8 @@ struct Content: View {
                     counter("GAP FRAMES", String(bridge.meter.missing + bridge.meter.busMissing + bridge.meter.stereoMissing),
                             bad: bridge.meter.missing + bridge.meter.busMissing + bridge.meter.stereoMissing > 0)
                     counter("LATE", String(bridge.meter.late), bad: bridge.meter.late > 0)
+                    counter("REPAIRED", String(bridge.meter.repaired))
+                        .help("Lost packets rebuilt exactly. They cost no audio.")
                     counter("RESETS", String(bridge.meter.resets + bridge.meter.overflow), bad: bridge.meter.resets + bridge.meter.overflow > 0)
                     counter("PEAK PPM", String(bridge.meter.ppm), bad: bridge.meter.catchup > 0)
                 }
@@ -428,7 +442,7 @@ struct RoutingGuide: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Record stereo tracks and buses").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and set **DriftNet 16 TRACKS** to **AUTO** (called **SPante 16 TRACKS** on older builds). Allow DriftNet local network access if asked.")
+                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and set **DriftNet 16 TRACKS** to **AUTO**. Allow DriftNet local network access if asked.")
                     Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")
@@ -440,7 +454,7 @@ struct RoutingGuide: View {
                         .accessibilityAddTraits(.isHeader)
                     Text("**Audio driver** at the bottom of DriftNet shows which driver is installed and loaded, and removes it. Remove the driver there before you move DriftNet to the Trash.")
                     Text("Running **DriftOS 0.0.6-alpha**? Turn on **DriftOS 0.0.6-alpha** in the input panel. It uses the two 16-track flows and no stereo buses. Each pair carries the mono track on both sides and inputs 33–40 stay silent. Turn it off for a newer DriftOS build.")
-                    Text("**Adaptive** reserve starts at **5 ms** and increases up to **12 ms** after interruptions or late packets. Routing again starts at **5 ms**. Choose a fixed reserve for the same latency in every session.")
+                    Text("**Adaptive** reserve starts at **8 ms**. A fixed reserve starts at the value you choose. Either one grows up to **20 ms** before DriftNet runs short, and DriftNet remembers the longer reserve. Choose another value to start over.")
 
                     Text("DAWs with one device selector").font(.headline)
                         .accessibilityAddTraits(.isHeader)
@@ -476,7 +490,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
 @main struct DriftNet: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
-    @StateObject private var bridge = Bridge(helper: Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("spante-rx"))
+    @StateObject private var bridge = Bridge(helper: Bundle.main.executableURL!.deletingLastPathComponent().appendingPathComponent("driftnet-rx"))
     var body: some Scene {
         Window("DriftNet", id: "driftnet") {
             Content(bridge: bridge)

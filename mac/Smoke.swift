@@ -60,7 +60,7 @@ import AppKit
                 .write(to: url.appendingPathComponent("Contents/Info.plist"))
             return url
         }
-        let ours = bundle("Spante16.driver", "com.hdslave.Spante16"), other = bundle("Other.driver", "com.example.Other")
+        let ours = bundle("DriftNet.driver", "com.hdslave.DriftNet.driver"), other = bundle("Other.driver", "com.example.Other")
         let script = home.appendingPathComponent("out/DriftNet.app/Contents/Resources/remove-driver.sh").path
         let source = DriverRemoval.source(script: script, arguments: [root.path], administrator: false)
         precondition(DriverRemoval.run(source) == .removed)
@@ -73,6 +73,27 @@ import AppKit
     }
 
     // Check audible preview arguments without starting playback on a real output.
+    static func checkHistory() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("DriftNet-" + UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("DriftNet.log")
+        let history = History(file: file)
+        var m = Meter()
+        m.reserveMS = 8
+        history.note("start")
+        for (frames, under, at) in [(0, 0, 1.0), (100, 0, 2), (200, 0, 3), (300, 1, 4), (400, 2, 4.2), (500, 2, 5.5)] {
+            m.frames = frames
+            m.under = under
+            history.record(m, at: at)
+        }
+        history.finish(m, seconds: 9)
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let lines = try String(contentsOf: file, encoding: .utf8).split(separator: "\n")
+        precondition(lines.count == 4 && lines[1].contains("underruns 1,") && lines[2].contains("underruns 2,"))
+        precondition(lines[3].contains("stop after 9 s: underruns 2, late 0, gap frames 0") && lines[3].hasSuffix("reserve 8 ms"))
+        print("PASS — the log keeps each interruption once")
+    }
+
     @MainActor static func checkPreview(_ b: Bridge, settings: UserDefaults) {
         let unit = Sampler(id: "1234567890abcdef", ip: "127.0.0.1", port: 1)
         let devices = "2\t44100\tTest headphones\n2\t48000\tTest speakers\n16\t48000\tDriftNet SP-16\n"
@@ -141,11 +162,16 @@ import AppKit
         let silent = b.route.arguments(devices: b.devices)!
         precondition(silent.contains("--silent") && !silent.contains("--track") && !silent.contains("--preview"))
         precondition(silent.contains("--buses") && silent.contains("--stereo"))
-        precondition(!silent.contains("--max-latency-ms"))
+        // A fixed choice is a minimum that grows before it runs short.
+        precondition(silent[silent.firstIndex(of: "--latency-ms")! + 1] == "5")
+        precondition(silent[silent.firstIndex(of: "--max-latency-ms")! + 1] == "20")
+        b.route.reserve = 100
+        let long = b.route.arguments(devices: b.devices)!
+        precondition(long[long.firstIndex(of: "--max-latency-ms")! + 1] == "100")
         b.route.reserve = Route.adaptiveReserve
         let adaptive = b.route.arguments(devices: b.devices)!
-        precondition(adaptive[adaptive.firstIndex(of: "--latency-ms")! + 1] == "5")
-        precondition(adaptive[adaptive.firstIndex(of: "--max-latency-ms")! + 1] == "12")
+        precondition(adaptive[adaptive.firstIndex(of: "--latency-ms")! + 1] == "8")
+        precondition(adaptive[adaptive.firstIndex(of: "--max-latency-ms")! + 1] == "20")
         // DriftOS 0.0.6-alpha sends 16 tracks and no stereo buses. The
         // compatibility toggle must force the original path even with a
         // 22-channel driver selected.
@@ -226,7 +252,7 @@ import AppKit
             "M1 \(lower) \(upper) 0 0 0 0 0 128 0 0 64" + String(repeating: " 0", count: 16)
         }
         let (updates, mailbox) = AsyncStream<ReceiverUpdate>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        precondition(update.append(["SPante scheduler fallback", meterLine(1, 1)], at: 0))
+        precondition(update.append(["DriftNet scheduler fallback", meterLine(1, 1)], at: 0))
         mailbox.yield(update)
         precondition(update.append([meterLine(1, 2)], at: 1))
         mailbox.yield(update)
@@ -275,6 +301,10 @@ import AppKit
         precondition(Meter.parse(stereoMeter + " 0 90 0 90 0")?.reserveMS == nil)
         precondition(Meter.parse(stereoMeter + " 6 90 0 90 0")?.reserveMS == 6)
         precondition(Meter.parse(stereoMeter + " 4 90 0 90 96")?.stereoMissing == 96)
+        let repairMeter = "M6" + stereoMeter.dropFirst(2) + " 4 90 0 90 0"
+        precondition(Meter.parse(repairMeter + " 7 3")?.repaired == 7 && Meter.parse(repairMeter + " 7 3")?.pauses == 3)
+        precondition(Meter.parse(repairMeter + " 7 3")?.errors == false)
+        for bad in ["", " 7", " -1 0", " 7 -1", " x 0", " 7 7 7"] { precondition(Meter.parse(repairMeter + bad) == nil) }
         precondition(Meter.parse(stereoMeter + " 4 90 0 90 96")?.errors == true)
         // Nothing counted on UDP 5010 or 5012 means the mono layout, not
         // missing audio. Gaps without packets mean a stereo sender whose
@@ -293,7 +323,7 @@ import AppKit
         let key = "DriftNetTest-" + UUID().uuidString
         let settings = UserDefaults(suiteName: key)!
         defer { settings.removePersistentDomain(forName: key) }
-        let helper = home.appendingPathComponent("out/DriftNet.app/Contents/MacOS/spante-rx")
+        let helper = home.appendingPathComponent("out/DriftNet.app/Contents/MacOS/driftnet-rx")
         // 0.3.8 saved its 5 ms default on every start. Move it to Adaptive once.
         settings.set(5, forKey: "reserve")
         let b = Bridge(helper: helper, defaults: settings, local: true)
@@ -303,11 +333,23 @@ import AppKit
         settings.set(8, forKey: "reserve")
         settings.removeObject(forKey: "adaptiveDefault")
         precondition(Bridge(helper: helper, defaults: settings, local: true).route.reserve == 8)
+        // What the Mac learned raises the start until another value is chosen.
+        settings.set(11, forKey: "neededReserve")
+        let taught = Bridge(helper: helper, defaults: settings, local: true)
+        precondition(taught.route.reserve == 8 && taught.route.startReserve == 11)
+        taught.choose(reserve: 8)
+        precondition(taught.route.startReserve == 11)
+        taught.choose(reserve: 10)
+        precondition(taught.route.startReserve == 10 && settings.integer(forKey: "neededReserve") == 0)
+        // 2 and 3 ms are no longer offered.
+        settings.set(2, forKey: "reserve")
+        precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == Route.adaptiveStart)
         settings.removeObject(forKey: "reserve")
+        try await checkHistory()
         checkPreview(b, settings: settings)
         checkDriver(home)
-        let table = "16\t48000\tSpante 16\n16\t48000\tSPante 16\n16\t48000\tDriftNet SP-16\n"
-        for name in ["Spante 16", "SPante 16", "DriftNet SP-16"] {
+        let table = "16\t48000\tOther 16\n16\t48000\tOTHER 16\n16\t48000\tDriftNet SP-16\n"
+        for name in ["Other 16", "OTHER 16", "DriftNet SP-16"] {
             b.devices = Device.table(table, driverName: name)
             b.chooseDevice()
             precondition(b.route.device == name && b.devices.filter(\.isDriver).count == 1)
@@ -316,9 +358,9 @@ import AppKit
             let args = testRoute.arguments(devices: b.devices)!
             precondition(args[args.firstIndex(of: "--device")! + 1] == name)
         }
-        b.devices = Device.table("32\t96000\tDriftNet SP-16\n16\t48000\tSpante 16\n", driverName: "Spante 16")
+        b.devices = Device.table("32\t96000\tDriftNet SP-16\n16\t48000\tOther 16\n", driverName: "Other 16")
         b.chooseDevice()
-        precondition(b.route.device == "Spante 16")
+        precondition(b.route.device == "Other 16")
         for channels in [16, 22, 40] {
             b.devices = Device.table("\(channels)\t48000\tDriftNet SP-16\n", driverName: "DriftNet SP-16")
             b.chooseDevice()
@@ -333,16 +375,39 @@ import AppKit
             b.chooseDevice()
             precondition(b.route.device.isEmpty)
         }
-        print("PASS — current DriftNet SP-16 and legacy SPante 16 names, exact output and format selection")
+        // A unit that announces itself in both words is answered in the
+        // current one; a unit of an earlier release only in its own.
+        precondition(Discovery.choose(nil, heard: Discovery.olderWord) == Discovery.olderWord)
+        precondition(Discovery.choose(Discovery.olderWord, heard: Discovery.word) == Discovery.word)
+        precondition(Discovery.choose(Discovery.word, heard: Discovery.olderWord) == Discovery.word)
+        precondition(Discovery.choose(nil, heard: Discovery.word) == Discovery.word)
+        // Settings of the app's earlier ID come over once, never over newer ones.
+        let older = "DriftNetTest-older-" + UUID().uuidString, newer = "DriftNetTest-newer-" + UUID().uuidString
+        let olderSettings = UserDefaults(suiteName: older)!, newerSettings = UserDefaults(suiteName: newer)!
+        defer { olderSettings.removePersistentDomain(forName: older); newerSettings.removePersistentDomain(forName: newer) }
+        olderSettings.set(12, forKey: "reserve")
+        olderSettings.set("en8", forKey: "interface")
+        olderSettings.synchronize()
+        newerSettings.set("en9", forKey: "interface")
+        Bridge.carryOver(from: older, into: newerSettings)
+        precondition(newerSettings.integer(forKey: "reserve") == 12 && newerSettings.string(forKey: "interface") == "en9")
+        // Only once: a setting removed later is not brought back.
+        newerSettings.removeObject(forKey: "reserve")
+        Bridge.carryOver(from: older, into: newerSettings)
+        precondition(newerSettings.object(forKey: "reserve") == nil)
+        print("PASS — the greeting word for current and earlier SP-16 releases, settings carried over once")
+        print("PASS — the driver found by its ID among similar names, exact output and format selection")
+        // --older-word: the SP-16 of an earlier release, which knows only the older word.
+        let word = CommandLine.arguments.contains("--older-word") ? Discovery.olderWord : Discovery.word
         let sender = ControlPort(port: 0, local: true)!
         let other = ControlPort(port: 0, local: true)!
         let mac = Sampler(id: "", ip: "127.0.0.1", port: ControlPort.service)
         let unit = Sampler(id: "1234567890abcdef", ip: mac.ip, port: sender.port)
         let keyText = "fedcba0987654321"
         precondition(b.discoveryAvailable && b.route.input == .auto)
-        sender.send("SPANTE1 SP16 bad", to: mac)
-        sender.send("SPANTE1 SP16 " + unit.id, to: mac)
-        sender.send("SPANTE1 SP16 " + unit.id, to: mac)
+        sender.send(word + " SP16 bad", to: mac)
+        sender.send(word + " SP16 " + unit.id, to: mac)
+        sender.send(word + " SP16 " + unit.id, to: mac)
         b.refresh()
         for _ in 0..<100 where b.scanning { try await Task.sleep(nanoseconds: 50_000_000) }
         guard !b.devices.isEmpty else { fatalError("No outputs \(b.message)") }
@@ -364,7 +429,7 @@ import AppKit
         defer { b.stop() }
         for _ in 0..<100 where b.meter.quantum == 0 && b.running { try await Task.sleep(nanoseconds: 50_000_000) }
         guard b.running && b.meter.quantum > 0 else { fatalError("No callback \(b.message)") }
-        precondition(b.meter.reserveMS == (reserve == Route.adaptiveReserve ? Route.adaptiveStart : nil))
+        precondition(b.meter.reserveMS == b.route.startReserve)
         func awaitPacket(_ expected: String) async throws {
             for _ in 0..<60 {
                 if let (msg, ip, port) = sender.read(), msg == expected && ip == mac.ip && port == mac.port { return }
@@ -372,20 +437,21 @@ import AppKit
             }
             fatalError("Missing control packet: \(expected)")
         }
-        try await awaitPacket("SPANTE1 SELECT " + unit.id)
-        let offer = "SPANTE1 OFFER " + unit.id + " " + keyText
+        try await awaitPacket(word + " SELECT " + unit.id)
+        let offer = word + " OFFER " + unit.id + " " + keyText
         other.send(offer, to: mac)
-        sender.send("SPANTE1 OFFER " + unit.id + " bad", to: mac)
+        sender.send(word + " OFFER " + unit.id + " bad", to: mac)
         try await Task.sleep(nanoseconds: 250_000_000)
         precondition(sender.read() == nil && other.read() == nil)
         sender.send(offer, to: mac)
-        try await awaitPacket("SPANTE1 BUSES " + keyText)
-        try await awaitPacket("SPANTE1 STEREO " + keyText)
-        try await awaitPacket("SPANTE1 NATIVE " + keyText)
-        try await awaitPacket("SPANTE1 PLAY " + keyText)
+        try await awaitPacket(word + " BUSES " + keyText)
+        try await awaitPacket(word + " STEREO " + keyText)
+        try await awaitPacket(word + " NATIVE " + keyText)
+        try await awaitPacket(word + " REPAIR " + keyText)
+        try await awaitPacket(word + " PLAY " + keyText)
         print("PASS — automatic discovery, selection, challenge and source filtering")
         let source = Process()
-        source.executableURL = home.appendingPathComponent("SPante/tx/spante-tx")
+        source.executableURL = home.appendingPathComponent("protocol/tx/driftnet-tx")
         // Default: 16 stereo tracks, the buses and the dry input at the SP-16's
         // own 44.1 kHz (-N). --stereo48 sends them at 48 kHz, as for 0.4.0.
         // --bus-source sends 0.3.8-era mono tracks and buses, --legacy-source
@@ -411,6 +477,12 @@ import AppKit
         let gap = flowGap || busGap || stereoGap
         precondition(!legacy || !gap)
         precondition([flowGap, busGap, stereoGap].filter { $0 }.count <= 1 && (!stereoGap || stereoSource))
+        // Repair packets as from DriftOS. --loss drops one packet every 50
+        // ticks, each flow in turn.
+        let loss = CommandLine.arguments.contains("--loss")
+        precondition(!loss || (stereoSource && !gap))
+        if native && !gap { source.arguments?.append("-P") }
+        if loss { source.arguments? += ["-X", "50"] + (native ? [] : ["-P"]) }
         if gap { source.arguments?.append(busGap ? "-H" : stereoGap ? "-K" : "-G") }
         // Every test channel carries a tone at 0.8: true L/R tracks in the
         // stereo layout, or the mono track on both channels of its pair.
@@ -456,7 +528,7 @@ import AppKit
                 holdUI()
                 var count = 0
                 while let (msg, _, _) = sender.read() {
-                    if msg == "SPANTE1 PLAY " + keyText { count += 1 }
+                    if msg == word + " PLAY " + keyText { count += 1 }
                 }
                 precondition(count >= 4)
                 print("PASS — UI held for 4.5 seconds with", count, "renewals")
@@ -517,6 +589,9 @@ import AppKit
             precondition(report.stereoMissing == (stereoGap ? 2 * gapPackets * 48 : 0) || (gap && !stereoGap))
         }
         precondition(report.busMissing == (busGap ? gapPackets * 48 : 0))
+        // Each fifth loss or so hits the repair packet itself.
+        precondition(loss ? report.repaired > fullRun / 100 : report.repaired == 0)
+        if loss { print("PASS — rebuilt", report.repaired, "lost packets") }
         print("All 40 peaks", maxPeaks)
         print("Rendered window", captured)
         guard stillSending && b.running && b.receiving && min(report.left, report.right) >= (flowGap ? 4000 : fullRun) && report.frames > 0 &&
@@ -531,11 +606,11 @@ import AppKit
         }
         var renewals = 0
         while let (text, _, _) = sender.read() {
-            if text == "SPANTE1 PLAY " + keyText { renewals += 1 }
+            if text == word + " PLAY " + keyText { renewals += 1 }
         }
         precondition(renewals >= (stall ? 3 : 10))
         b.stop()
-        try await awaitPacket("SPANTE1 STOP " + keyText)
+        try await awaitPacket(word + " STOP " + keyText)
         print("PASS — renewals", renewals, "and explicit disconnect")
         source.waitUntilExit()
         try await Task.sleep(nanoseconds: 300_000_000)

@@ -7,7 +7,7 @@ import SwiftUI
 // macOS has loaded. They differ until the audio system reloads its drivers.
 struct DriverStatus: Equatable {
     static let channels = Layout.stereo.channels
-    static let path = "/Library/Audio/Plug-Ins/HAL/Spante16.driver"
+    static let path = "/Library/Audio/Plug-Ins/HAL/DriftNet.driver"
 
     var installed: String?  // version of the bundle on disk
     var loaded: Int?        // input channels of the device macOS offers

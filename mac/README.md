@@ -8,9 +8,8 @@ channels. A DriftOS build without **STEREO TRACKS** sends each track in mono;
 DriftNet then puts it on both sides of its pair, and the dry input stays
 silent. DriftOS 0.0.6-alpha sends only the 16 tracks; turn on the
 **DriftOS 0.0.6-alpha** toggle for that build.
-DriftNet uses the **SPante** network audio protocol. **DriftNet SP-16** is the
-CoreAudio device that DriftNet installs for your DAW. DriftNet 0.3.6 and
-earlier name it **SPante 16** (**Spante 16** through 0.3.3). One SP-16 can
+DriftNet uses the **DriftNet** network audio protocol. **DriftNet SP-16** is the
+CoreAudio device that DriftNet installs for your DAW. One SP-16 can
 feed one Mac in Auto mode.
 
 ## Before installing
@@ -19,7 +18,6 @@ feed one Mac in Auto mode.
   package. Check **Apple menu → About This Mac**. The package is arm64.
 - Use a [DriftOS build with DriftNet Auto](https://github.com/hdslave/DriftOS)
   on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → DriftNet 16 TRACKS**.
-  Earlier DriftOS builds show **SPante 16 TRACKS** or **SPANTE 16 TRACKS**.
   If the row is absent, the sampler build lacks this feature. Installing
   the Mac package does not change your sampler. Stock SP-16 software
   cannot send these streams. For recovery after long mixer stalls, use
@@ -66,8 +64,8 @@ feed one Mac in Auto mode.
    interface as the Mac output. **When updating from 0.3.8 or earlier, assign
    your DAW inputs again**: those versions put one mono track on each of inputs
    1–16, and DriftNet now puts track 1 on 1–2, track 2 on 3–4 and so on. A DAW that remembers
-   devices by name may need **DriftNet SP-16** selected again after an
-   update from a version that showed **SPante 16**. Keep only one receiver
+   devices by ID may need **DriftNet SP-16** selected again once after
+   updating to 0.5.1, whose driver has a new ID. Keep only one receiver
    running at a time.
 
 ## Preview on speakers or headphones
@@ -141,6 +139,7 @@ left and right channels, L1 R1 to L4 R4. Nothing is mixed or reconstructed.
 | Tracks 9–12 | 5010 | Left and right of each track |
 | Tracks 13–16 | 5012 | Left and right of each track |
 | Buses and dry input | 5008 | Master, FX return, headphones, dry input |
+| Repair packets | 5014 | Replace a lost packet of any of the others |
 
 Without **STEREO TRACKS**, the sender uses the mono layout and nothing
 arrives on UDP 5010 or 5012:
@@ -243,7 +242,7 @@ See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/10
 | No Input meters | The dry input needs **STEREO TRACKS** and **STEREO BUSES**. It travels with the buses on UDP 5008. |
 | Some tracks missing | With **STEREO TRACKS**, check UDP 5004 for tracks 1–4, 5006 for 5–8, and 5010 and 5012 for 9–16. Without it, check UDP 5004 for tracks 1–8 and UDP 5006 for tracks 9–16. DriftNet keeps the other tracks playing. When the connection returns, check that the warning clears and all playing tracks show meter activity. |
 | Cannot connect or port busy | Quit duplicate receivers and stop any other Mac using this unit. Allow four seconds for an abandoned session to expire. If both track ports stay silent for seven seconds, select the unit again. |
-| No way to change the sampler setting | A `driftnet=` launch override (`spante=` in earlier DriftOS builds) locks the DriftOS setting. Remove it from the launch configuration to restore menu control. |
+| No way to change the sampler setting | A `driftnet=` launch override locks the DriftOS setting. Remove it from the launch configuration to restore menu control. |
 | Gaps or increasing counters | Use wired Ethernet, close unnecessary workloads and increase the reserve. Check the timing section below. |
 
 If only discovery is blocked, choose **Mac IP** in DriftNet. Select the Mac’s
@@ -256,14 +255,19 @@ after use.
 
 ## Latency and recovery
 
-The **Reserve** setting controls the Mac receive queue. It starts on
-**Adaptive**. A 0.3.8 install that kept the old 5 ms default moves to
-**Adaptive** once; any other saved choice is kept. **Adaptive** starts
-each connection at 5 ms. An interruption raises it by 2 ms and a late packet on
-any port by 1 ms, up to 12 ms. Stopping the sampler does not. The app displays the active reserve while routing. Each increase
-allows the queue time to settle, and the reserve stays at its highest
-setting until the next connection. Use a fixed reserve when you want a
-consistent latency target across sessions.
+The **Reserve** setting controls the Mac receive queue. Every choice is a
+minimum. **Adaptive** starts at 8 ms and a fixed value where you set it. When
+the device leaves less than 1 ms of audio queued, the reserve grows by 1 ms,
+which is not audible. A late packet also adds 1 ms and an interruption 2 ms, up
+to 20 ms. Stopping the sampler or losing a packet does not. Nor does a pause in
+the SP-16's own audio, when its project is too heavy for a moment: the missing
+sound was never made. DriftNet says so and logs it as an SP-16 pause. The app shows the
+reserve in use while routing.
+
+DriftNet remembers a longer reserve for the next session. After ten clean
+minutes it tries 1 ms less the next time. Choosing another value starts over
+from there. On an SP-16 that was not playing, packets arrived up to 2.3 ms late, so 2 and 3 ms
+are no longer offered. A saved 2 or 3 ms becomes **Adaptive**.
 
 **Device** can request a CoreAudio buffer size for the selected device. **Current** preserves
 the existing size. A specific size can change a shared device and remain in
@@ -281,31 +285,35 @@ track. The virtual device matches writes and reads by sample position and
 returns silence for an unwritten position. Its storage for past sample
 positions does not impose a fixed playback delay.
 
-For recording, a fixed **8 ms** is the safer choice: **Adaptive** grows only
-after a first interruption. For playing live, try **Adaptive** first. Check the counters and the active reserve
-throughout a busy take. If it reaches 12 ms and you still hear gaps, try a
-fixed **20 ms** to prioritize recording continuity. It
-adds monitoring delay. In a loopback test with one group trailing by
-2.5 ms and an additional 11 ms sender pause, only 20 ms stayed free of
-underruns among 5, 8, 12 and 20 ms. Your equipment may behave differently.
+If you still hear gaps at 20 ms, the cause is elsewhere. A scheduling stall
+longer than the available audio can cause a gap at any setting. In a loopback
+test with one group trailing by 2.5 ms and an additional 11 ms sender pause,
+only 20 ms stayed free of underruns among 5, 8, 12 and 20 ms.
 
-Try a fixed reserve below 5 ms only after repeatable clean runs. A scheduling
-stall longer than the available audio can cause a gap at any setting.
+`~/Library/Logs/DriftNet/DriftNet.log` records each interruption with its time.
+If you heard a gap and the log has no line for it, look at the DAW: many reopen
+their audio devices when you change an audio input or device setting. FL Studio
+did so 47 times in one session, with about 0.1 s of silence each time. Assign
+the inputs before you play or record, and use a DAW buffer of 256 samples or more.
+
+**REPAIRED** counts lost packets that DriftNet rebuilt bit for bit. They cost no
+audio. A DriftOS build that supports it adds one repair packet to each group of
+five on UDP 5014, which covers one lost packet per group.
 **GAP FRAMES** and **LATE** are cumulative for the current stream.
 After recovery, check whether they keep increasing. Stop and restart to
 clear the counters. See the
-[measurement guide](https://github.com/hdslave/SPante/blob/main/docs/link.md) for clock and packet diagnostics.
+[measurement guide](https://github.com/hdslave/DriftNet-protocol/blob/main/docs/link.md) for clock and packet diagnostics.
 
 ## What gets installed and how to remove it
 
 | Installed item | Purpose |
 | --- | --- |
 | `/Applications/DriftNet.app` | Native receiver with an embedded helper that runs while connected. |
-| `/Library/Audio/Plug-Ins/HAL/Spante16.driver` | The shared DriftNet SP-16 CoreAudio device. The file keeps its original name so upgrades replace it. Networking stays in the receiver. |
+| `/Library/Audio/Plug-Ins/HAL/DriftNet.driver` | The shared DriftNet SP-16 CoreAudio device. Networking stays in the receiver. |
 
 No third-party audio router or login service is needed. The package runs one
-script at the end of an install. It removes earlier DriftNet and SPante drivers
-under any file name, the **Spante** app used through 0.3.3, and restarts the Mac's
+script at the end of an install. It removes earlier DriftNet drivers
+under any file name, the app that releases up to 0.3.3 installed under another name, and restarts the Mac's
 audio service to load the new driver. It identifies DriftNet's own files by their
 bundle identifier and leaves every other driver alone. It does not change the
 default device.
@@ -319,17 +327,19 @@ To remove the driver:
 3. To remove DriftNet as well, quit it and move it from Applications to the
    Trash. Remove the driver first: deleting the app alone leaves the driver behind.
 
-To go back to DriftNet 0.3.8 or earlier, remove the driver and the app this
-way first. Those installers skip files that are newer than their own.
+To go back to an earlier version, remove the driver and the app this way
+first. Releases before 0.5.1 do not know the DriftNet.driver name and would
+leave a second device behind, and 0.3.8 and earlier skip files that are newer
+than their own.
 
 If DriftNet is already gone, install it again and follow these steps, or use
-Finder's **Go → Go to Folder** to move `Spante16.driver` from
+Finder's **Go → Go to Folder** to move `DriftNet.driver` from
 `/Library/Audio/Plug-Ins/HAL` to the Trash and restart the Mac. Remove any
 aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer need it.
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.5.0. The pinned SPante receiver
+- DriftNet and its driver are version 0.5.1. The pinned protocol receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
 - The display check requests only the root page on TCP 8080. It rejects
@@ -342,14 +352,18 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 - `mac/test.sh 5` checks preview device filtering, explicit start, the mix
   and all 16 single-track, three stereo bus and dry input selections without playing sound. It then tests
   silent CoreAudio playout for 15 seconds with 40
-  generated channels (`spante-tx -s -B -N`), local discovery on UDP 52167 and media on UDP
-  5004/5006/5008/5010/5012. It checks selection, the BUSES, STEREO and NATIVE requests, renewals,
+  generated channels (`driftnet-tx -s -B -N`), local discovery on UDP 52167 and media on UDP
+  5004/5006/5008/5010/5012/5014. It checks selection, the BUSES, STEREO, NATIVE and REPAIR requests, renewals,
   meter activity, Stop and helper
   restart. Use `--stall-ui` to hold the test UI for 4.5 seconds. Quit
   DriftNet first. Use `mac/test.sh 5 --flow-gap` to suppress
   UDP 5006 (tracks 5–8) for nine seconds and verify their return, or
   `mac/test.sh 5 --stereo-gap` to do the same with UDP 5010 and 5012
   (tracks 9–16).
+  Use `mac/test.sh adaptive --older-word` for an SP-16 of an earlier release,
+  which DriftNet must answer in its own greeting word.
+  Use `mac/test.sh adaptive --loss` to lose one packet every 50 ticks and
+  verify that the repair packets replace them.
   Use `mac/test.sh adaptive --bus-gap` to drop only the buses and dry input
   for nine seconds and verify the tracks continue. Use
   `mac/test.sh 5 --bus-source` for a mono-layout sender with buses

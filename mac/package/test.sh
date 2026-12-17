@@ -16,21 +16,24 @@ bundle() { # path, identifier (empty: no Info.plist)
 }
 populate() {
     rm -rf "${root:?}"/*
-    bundle "$hal/Spante16.driver" com.hdslave.Spante16
-    bundle "$hal/Spante16 2.driver" com.hdslave.Spante16        # Finder copy
-    bundle "$hal/Old DriftNet.driver" com.hdslave.SPANTE16      # renamed, other spelling
-    bundle "$hal/spante16-damaged.driver" ""                    # lost its Info.plist
+    bundle "$hal/DriftNet.driver" com.hdslave.DriftNet.driver
+    bundle "$hal/DriftNet 2.driver" com.hdslave.DriftNet.driver   # Finder copy
+    bundle "$hal/Spante16.driver" com.hdslave.Spante16            # a release before 0.5.1
+    bundle "$hal/Old DriftNet.driver" com.hdslave.SPANTE16        # renamed, other spelling
+    bundle "$hal/spante16-damaged.driver" ""                      # lost its Info.plist
+    bundle "$hal/DriftNet copy.driver" ""                         # a damaged Finder copy
+    bundle "$hal/DriftNetPro.driver" ""                           # someone else's, damaged
     bundle "$hal/OtherVendor.driver" com.example.Audio
     bundle "$hal/Unknown.driver" ""
-    bundle "$hal/Spante16Tools.driver" com.example.Spante16Tools
-    bundle "$root/elsewhere.driver" com.hdslave.Spante16
+    bundle "$hal/DriftNetTools.driver" com.example.DriftNetTools
+    bundle "$root/elsewhere.driver" com.hdslave.DriftNet.driver
     ln -s "$root/elsewhere.driver" "$hal/Link.driver"
-    bundle "$root/Applications/DriftNet.app" com.hdslave.Spante
-    bundle "$root/Applications/Spante.app" com.hdslave.Spante
+    bundle "$root/Applications/DriftNet.app" com.hdslave.DriftNet
+    bundle "$root/Applications/Spante.app" com.hdslave.Spante     # the app up to 0.3.3
     bundle "$root/Applications/Other.app" com.example.Other
 }
 names() { (cd "$root" && ls "$hal" Applications) | sort | tr '\n' '|'; }
-others='Link.driver|OtherVendor.driver|Spante16Tools.driver|Unknown.driver'
+others='Link.driver|OtherVendor.driver|DriftNetPro.driver|DriftNetTools.driver|Unknown.driver'
 expect() {
     local want got
     want=$(tr '|' '\n' <<< "$1" | sort | tr '\n' '|')
@@ -41,9 +44,9 @@ expect() {
 
 script=mac/package/scripts/remove-driver.sh
 populate
-chflags -R uchg "$hal/Spante16 2.driver" # locked in Finder
+chflags -R uchg "$hal/DriftNet 2.driver" # locked in Finder
 "$script" --old "$root" > /dev/null
-expect "Spante16.driver|DriftNet.app|Other.app|$others" "installer cleanup"
+expect "DriftNet.driver|DriftNet.app|Other.app|$others" "installer cleanup"
 "$script" --old "$root" | /usr/bin/grep . && { echo "FAIL  second cleanup changed something"; exit 1; }
 populate
 "$script" --all "$root" > /dev/null
@@ -51,14 +54,14 @@ expect "DriftNet.app|Spante.app|Other.app|$others" "driver removal"
 
 populate
 mac/package/scripts/postinstall DriftNet.pkg / "$root" / > /dev/null
-expect "Spante16.driver|DriftNet.app|Other.app|$others" "postinstall"
+expect "DriftNet.driver|DriftNet.app|Other.app|$others" "postinstall"
 # A copy that cannot be removed is reported and does not keep the others.
 populate
 chmod u-w "$hal/Old DriftNet.driver"
 if "$script" --old "$root" > /dev/null 2>&1; then echo "FAIL  hid a failed removal"; exit 1; fi
-expect "Spante16.driver|Old DriftNet.driver|DriftNet.app|Other.app|$others" "cleanup past a failure"
+expect "DriftNet.driver|Old DriftNet.driver|DriftNet.app|Other.app|$others" "cleanup past a failure"
 chmod u+w "$hal/Old DriftNet.driver"
-# A folder without drivers, and a Spante.app from another developer.
+# A folder without drivers, and an app of the old name from another developer.
 rm -rf "${root:?}"/*
 mac/package/scripts/remove-driver.sh --all "$root"
 bundle "$root/Applications/Spante.app" com.example.Spante
