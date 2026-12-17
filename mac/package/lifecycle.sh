@@ -48,6 +48,14 @@ wait_for 40
 # Nothing of the older release's names is left: its helper and its install record.
 [[ ! -e /Applications/DriftNet.app/Contents/MacOS/spante-rx ]]
 ! pkgutil --pkg-info com.hdslave.Spante.package >/dev/null 2>&1
+app_complete() {
+    [[ -x /Applications/DriftNet.app/Contents/Resources/remove-driver.sh && -x /Applications/DriftNet.app/Contents/MacOS/driftnet-rx ]] && return
+    echo "FAIL  $1: the installed app is incomplete" >&2
+    ls -laR /Applications/DriftNet.app/Contents >&2 || true
+    pkgutil --files com.hdslave.DriftNet.package >&2 || true
+    return 1
+}
+app_complete "after the upgrade"
 echo "PASS  upgrade loaded the 40-channel driver, removed old copies and kept other drivers"
 
 echo "== record through the installed driver"
@@ -64,6 +72,7 @@ wait "$sender" || true
 wait "$receiver" || true
 tail -4 out/lifecycle-rx.log | cut -c1-220
 
+app_complete "after recording"
 echo "== remove"
 sudo /Applications/DriftNet.app/Contents/Resources/remove-driver.sh --all
 wait_for none
