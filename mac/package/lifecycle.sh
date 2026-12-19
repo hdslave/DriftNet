@@ -11,16 +11,25 @@ installed() { plutil -extract CFBundleShortVersionString raw -o - "$1/Contents/I
 hal=/Library/Audio/Plug-Ins/HAL
 rx=out/DriftNet.app/Contents/MacOS/driftnet-rx
 
-devices() { "$rx" --list-devices --device-table; }
+devices() {
+    # A query can block while coreaudiod is starting on a hosted runner.
+    python3 -c 'import subprocess, sys; sys.exit(subprocess.run(sys.argv[1:], timeout=8).returncode)' \
+        "$rx" --list-devices --device-table
+}
 # Wait for coreaudiod to come back and offer (or drop) the device.
 wait_for() { # expected "channels" or "none"
-    local found=
-    for _ in $(seq 60); do
-        found=$(devices 2>/dev/null | awk -F'\t' '$3=="DriftNet SP-16"{print $1}' | tr '\n' ' ' | sed 's/ $//')
-        [[ ${found:-none} == "$1" ]] && return 0
+    local found= listed deadline=$((SECONDS + 45))
+    while (( SECONDS < deadline )); do
+        if listed=$(devices 2>/dev/null); then
+            found=$(printf '%s\n' "$listed" | awk -F'\t' '$3=="DriftNet SP-16"{print $1}' | tr '\n' ' ' | sed 's/ $//')
+            [[ ${found:-none} == "$1" ]] && return 0
+        fi
         sleep 0.5
     done
-    echo "FAIL  expected DriftNet SP-16: $1, found: ${found:-none}"; devices; ls -la "$hal"; exit 1
+    echo "FAIL  expected DriftNet SP-16: $1, last successful query: ${found:-none}"
+    devices || true
+    ls -la "$hal"
+    exit 1
 }
 # DriftNet's drivers, under the current file name or the one before 0.5.1.
 ours() { ls "$hal" | grep -icE '^(driftnet|spante16).*[.]driver$' || true; }
@@ -30,7 +39,10 @@ clang++ -std=c++20 -Wall -Wextra -Werror -O2 mac/driver/Listen.cpp -framework Co
 
 echo "== $(basename "$old") as users have it now"
 sudo installer -pkg "$old" -target /
-sudo killall coreaudiod || true
+# The 0.3.8 package predates the audio reload in postinstall.
+if [[ $(basename "$old") == DriftNet-0.3.8-* ]]; then
+    sudo killall coreaudiod || true
+fi
 wait_for "$old_channels"
 # Leftovers: a Finder copy of the older release's driver, the app name used up to 0.3.3, and
 # another vendor's driver that must survive.
@@ -73,17 +85,47 @@ app_complete "after the upgrade"
 echo "PASS  upgrade loaded the 40-channel driver, removed old copies and kept other drivers"
 
 echo "== record through the installed driver"
-# A long reserve rides out the stalls of a shared virtual machine.
-"$rx" --split --live --multichannel --buses --stereo --device-exact --device "DriftNet SP-16" \
-    --group 127.0.0.1 --latency-ms 100 --seconds 20 2> out/lifecycle-rx.log &
+receiver= sender=
+stop_playout() {
+    local pid
+    for pid in "$sender" "$receiver"; do
+        if [[ -n $pid ]]; then
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+        fi
+    done
+    sender= receiver=
+}
+wait_playout() {
+    local description=$1
+    shift
+    local attempt
+    for attempt in $(seq 150); do
+        kill -0 "$receiver" 2>/dev/null || break
+        if [[ -n $sender ]] && ! kill -0 "$sender" 2>/dev/null; then break; fi
+        if "$@"; then return 0; fi
+        sleep 0.2
+    done
+    echo "FAIL  timed out or a process exited while waiting for $description" >&2
+    return 1
+}
+trap stop_playout EXIT
+ready="$PWD/out/lifecycle-rx.ready"
+: > "$ready"
+: > out/lifecycle-tx.log
+# The test sender starts once the installed helper has opened its device
+# and sockets. Give both processes enough time to finish the capture.
+DRIFTNET_READY_FILE="$ready" /Applications/DriftNet.app/Contents/MacOS/driftnet-rx \
+    --split --live --multichannel --buses --stereo --device-exact --device "DriftNet SP-16" \
+    --group 127.0.0.1 --latency-ms 100 --seconds 60 2> out/lifecycle-rx.log &
 receiver=$!
-sleep 2
-protocol/tx/driftnet-tx -R -g 127.0.0.1 -p 5004 -s -B -N -d 18 2> out/lifecycle-tx.log &
+wait_playout "the installed receiver" test -s "$ready" || { cat out/lifecycle-rx.log; exit 1; }
+protocol/tx/driftnet-tx -R -g 127.0.0.1 -p 5004 -s -B -N -d 45 2> out/lifecycle-tx.log &
 sender=$!
-sleep 5
+wait_playout "the first audio frames" grep -qE '^playout: out=[1-9][0-9]* ' out/lifecycle-rx.log ||
+    { cat out/lifecycle-rx.log out/lifecycle-tx.log; exit 1; }
 out/driver-listen 5 || { cat out/lifecycle-rx.log out/lifecycle-tx.log; exit 1; }
-wait "$sender" || true
-wait "$receiver" || true
+stop_playout
 tail -4 out/lifecycle-rx.log | cut -c1-220
 
 app_complete "after recording"
