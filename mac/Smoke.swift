@@ -341,8 +341,12 @@ import AppKit
         precondition(taught.route.startReserve == 11)
         taught.choose(reserve: 10)
         precondition(taught.route.startReserve == 10 && settings.integer(forKey: "neededReserve") == 0)
-        // 2 and 3 ms are no longer offered.
+        precondition(Route.fixedReserves.first == 2)
+        taught.choose(reserve: 2)
+        precondition(taught.route.startReserve == 2)
         settings.set(2, forKey: "reserve")
+        precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == 2)
+        settings.set(3, forKey: "reserve")
         precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == Route.adaptiveStart)
         settings.removeObject(forKey: "reserve")
         try await checkHistory()

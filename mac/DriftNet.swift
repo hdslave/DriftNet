@@ -265,7 +265,7 @@ struct Content: View {
                         Text(grown > n ? "\(grown) ms · auto" : "\(n) ms").tag(n)
                     }
                 }.help(bridge.running ? "Stop routing to choose another reserve."
-                       : "The least audio kept ready. DriftNet raises it by itself before it runs short.")
+                       : "The minimum audio kept ready. Try 2 ms on a clean link. Use Adaptive for more protection against dropouts.")
                 .labelsHidden().frame(width: 111).disabled(bridge.running)
                 if bridge.route.mode == .preview {
                     Text("Listen")

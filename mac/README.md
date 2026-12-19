@@ -266,8 +266,9 @@ reserve in use while routing.
 
 DriftNet remembers a longer reserve for the next session. After ten clean
 minutes it tries 1 ms less the next time. Choosing another value starts over
-from there. On an SP-16 that was not playing, packets arrived up to 2.3 ms late, so 2 and 3 ms
-are no longer offered. A saved 2 or 3 ms becomes **Adaptive**.
+from there. Select **2 ms** for the shortest starting reserve on a clean link.
+Packets have arrived up to 2.3 ms late even on an idle SP-16. Use **Adaptive**
+for recording or if you hear dropouts. A saved 3 ms becomes **Adaptive**.
 
 **Device** can request a CoreAudio buffer size for the selected device. **Current** preserves
 the existing size. A specific size can change a shared device and remain in

@@ -232,9 +232,8 @@ enum StereoBus: Int, CaseIterable {
 }
 
 struct Route {
-    // A real SP-16 delivers packets up to 2.3 ms late, so 2 and 3 ms always
-    // dropped out sooner or later.
-    static let fixedReserves = [4, 5, 6, 8, 10, 12, 20]
+    // 2 ms is opt-in. Measured packet jitter can exceed this on the SP-16.
+    static let fixedReserves = [2, 4, 5, 6, 8, 10, 12, 20]
     static let adaptiveReserve = -1
     static let adaptiveStart = 8
     // Every choice is a minimum. The receiver lengthens its queue, which is
