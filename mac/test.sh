@@ -1,5 +1,10 @@
 #!/bin/bash
 set -euo pipefail
+job_hook="${SP16_JOB_HOOK:-${HOME:-}/Library/Application Support/hdslave-development/test-job.sh}"
+if [ -r "$job_hook" ]; then
+    . "$job_hook"
+    sp16_test_job "$(cd "$(dirname "$0")/.." && pwd -P)" --resource driftnet-live -- "$(cd "$(dirname "$0")" && pwd -P)/${0##*/}" "$@"
+fi
 cd "$(dirname "$0")/.."
 make -C protocol/tx
 swiftc -g -swift-version 5 -target "$(uname -m)-apple-macos14.0" -D SMOKE -parse-as-library \

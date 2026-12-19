@@ -2,6 +2,11 @@
 # Exercise the cleanup script on a throwaway folder. Nothing outside it is
 # touched and the running audio system is left alone.
 set -euo pipefail
+job_hook="${SP16_JOB_HOOK:-${HOME:-}/Library/Application Support/hdslave-development/test-job.sh}"
+if [ -r "$job_hook" ]; then
+    . "$job_hook"
+    sp16_test_job "$(cd "$(dirname "$0")/../.." && pwd -P)"  -- "$(cd "$(dirname "$0")" && pwd -P)/${0##*/}" "$@"
+fi
 cd "$(dirname "$0")/../.."
 [[ $(id -u) -ne 0 ]] || { echo "Run this test as an ordinary user." >&2; exit 1; }
 root=$(mktemp -d "$PWD/out/cleanup.XXXXXX")

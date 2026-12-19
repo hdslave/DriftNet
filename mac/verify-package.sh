@@ -1,6 +1,11 @@
 #!/bin/bash
 # Inspect the finished installer without installing it or loading a system plug-in.
 set -euo pipefail
+job_hook="${SP16_JOB_HOOK:-${HOME:-}/Library/Application Support/hdslave-development/test-job.sh}"
+if [ -r "$job_hook" ]; then
+    . "$job_hook"
+    sp16_test_job "$(cd "$(dirname "$0")/.." && pwd -P)"  -- "$(cd "$(dirname "$0")" && pwd -P)/${0##*/}" "$@"
+fi
 cd "$(dirname "$0")/.."
 pkg=${1:-out/DriftNet-$(uname -m).pkg}
 stage=$(mktemp -d "$PWD/out/verify.XXXXXX")
