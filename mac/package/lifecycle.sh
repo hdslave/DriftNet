@@ -34,8 +34,14 @@ sudo killall coreaudiod || true
 wait_for "$old_channels"
 # Leftovers: a Finder copy of the older release's driver, the app name used up to 0.3.3, and
 # another vendor's driver that must survive.
-sudo ditto "$hal/Spante16.driver" "$hal/Spante16 2.driver"
 sudo ditto /Applications/DriftNet.app /Applications/Spante.app
+if [[ -d "$hal/DriftNet.driver" ]]; then
+    sudo ditto "$hal/DriftNet.driver" "$hal/DriftNet 2.driver"
+    # The current app has the new ID. Give the fixture the legacy app's ID.
+    sudo plutil -replace CFBundleIdentifier -string com.hdslave.Spante /Applications/Spante.app/Contents/Info.plist
+else
+    sudo ditto "$hal/Spante16.driver" "$hal/Spante16 2.driver"
+fi
 sudo mkdir -p "$hal/OtherVendor.driver/Contents"
 sudo plutil -create xml1 "$hal/OtherVendor.driver/Contents/Info.plist"
 sudo plutil -insert CFBundleIdentifier -string com.example.audio "$hal/OtherVendor.driver/Contents/Info.plist"

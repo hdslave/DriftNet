@@ -35,7 +35,7 @@ jobs:
         run: |
           # Releases before 0.5.1 do not remove DriftNet.driver: start each
           # upgrade from a Mac without this one.
-          for old in 0.3.8:22 0.4.0:40 0.5.0:40; do
+          for old in 0.3.8:22 0.4.0:40 0.5.0:40 0.5.1:40; do
             gh release download "v${old%:*}" --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
             mac/package/lifecycle.sh "out/DriftNet-$(uname -m).pkg" "out/old/DriftNet-${old%:*}-macOS-arm64.pkg" "${old#*:}"
             sudo mac/package/scripts/remove-driver.sh --all /

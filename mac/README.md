@@ -33,8 +33,8 @@ feed one Mac in Auto mode.
 
 ## Install once
 
-1. Download **DriftNet-0.5.0-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.5.0 release](https://github.com/hdslave/DriftNet/releases/tag/v0.5.0).
+1. Download **DriftNet-0.6.0-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.6.0 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.0).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -43,7 +43,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.5.0-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.6.0-macOS-arm64.pkg
    ```
 
 3. Save your work and quit your DAW and other audio apps. If you are
@@ -379,7 +379,7 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.5.1. The pinned protocol receiver
+- DriftNet and its driver are version 0.6.0. The pinned protocol receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
 - The display check requests only the root page on TCP 8080. It rejects
@@ -417,10 +417,10 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
   The test source requests periodic scheduling. Append `--ordinary-source` to exercise a normal
   user-interactive sender. No device buffer setting is changed.
 - `mac/package/test.sh` runs the cleanup script on a throwaway folder.
-  `mac/package/lifecycle.sh` installs an earlier release (0.3.8 and 0.4.0 on
-  GitHub), upgrades it with leftovers in place, records all 40 inputs through the installed driver, removes it and
-  installs it again. It changes the system it runs on, so it runs only on
-  GitHub's disposable Macs.
+  `mac/package/lifecycle.sh` tests upgrades from 0.3.8, 0.4.0, 0.5.0 and
+  0.5.1 with older app and driver copies in place. It records all 40 inputs
+  through the installed driver, removes it and installs it again. It changes
+  the system it runs on, so it runs only on GitHub's disposable Macs.
 - After installation, verify the actual DAW input with a known 16-track
   project, first one track at a time and then together. Confirm that
   muting one strip silences its matching input pair and that a track panned
