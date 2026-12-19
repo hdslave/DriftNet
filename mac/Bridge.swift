@@ -237,10 +237,12 @@ enum StereoBus: Int, CaseIterable {
 }
 
 struct Route {
-    // 2 ms is opt-in. Measured packet jitter can exceed this on the SP-16.
-    static let fixedReserves = [2, 4, 5, 6, 8, 10, 12, 20]
+    // Only native DriftNet offers 2 ms. Start VBAN at the Emberline Bridge default.
+    private static let reserves = [2, 4, 5, 6, 8, 10, 12, 20]
+    var minimumReserve: Int { vban ? 4 : 2 }
+    var fixedReserves: ArraySlice<Int> { Self.reserves.drop(while: { $0 < minimumReserve }) }
     static let adaptiveReserve = -1
-    static let adaptiveStart = 8
+    var adaptiveStart: Int { vban ? 10 : 8 }
     // Every choice is a minimum. The receiver lengthens its queue, which is
     // not audible, when it comes close to running dry.
     static let reserveLimit = 20
@@ -256,6 +258,7 @@ struct Route {
     var streamName = ""
     var namedStream: Bool { vban && input != .auto && !streamName.isEmpty }
     var validName: Bool { !namedStream || (streamName.utf8.count <= 16 && !streamName.utf8.contains(0)) }
+    var reserveKey: String { vban ? "vbanReserve" : "reserve" }
     var learnedKey: String { vban ? "vbanNeededReserve" : "neededReserve" }
     var legacy: Bool { !vban && compatibility006 }
     func accepts(_ output: Device) -> Bool {
@@ -266,7 +269,15 @@ struct Route {
     var reserve = Route.adaptiveReserve
     // What this Mac needed in earlier sessions, 0 = nothing learned.
     var learned = 0
-    var startReserve: Int { max(reserve == Self.adaptiveReserve ? Self.adaptiveStart : reserve, learned) }
+    var startReserve: Int {
+        max(reserve < minimumReserve ? adaptiveStart : reserve, learned)
+    }
+
+    mutating func restoreReserve(from defaults: UserDefaults) {
+        let saved = defaults.integer(forKey: reserveKey)
+        reserve = fixedReserves.contains(saved) ? saved : Self.adaptiveReserve
+        learned = min(max(defaults.integer(forKey: learnedKey), 0), Self.reserveLimit)
+    }
     var period = 0
     // DriftOS 0.0.6-alpha sends the two 16-track flows and no stereo buses.
     // Force the original path so a 22-channel driver does not wait for 5008.
@@ -549,17 +560,15 @@ final class History {
         if route.vban, let input = defaults.string(forKey: "vbanInput").flatMap(Input.init(rawValue:)) {
             route.input = input
         }
-        var reserve = defaults.integer(forKey: "reserve")
-        // 0.3.8 and earlier saved the old 5 ms default on every start. Move
-        // that once to Adaptive. A later fixed choice is kept.
+        // The old shared choice stays with native routing. VBAN starts
+        // independently, including when the old choice was 2 ms.
         if !defaults.bool(forKey: "adaptiveDefault") {
-            if reserve == Route.formerDefaultReserve { reserve = Route.adaptiveReserve }
+            if defaults.integer(forKey: "reserve") == Route.formerDefaultReserve {
+                defaults.set(Route.adaptiveReserve, forKey: "reserve")
+            }
             defaults.set(true, forKey: "adaptiveDefault")
         }
-        if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) {
-            route.reserve = reserve
-            route.learned = min(max(defaults.integer(forKey: route.learnedKey), 0), Route.reserveLimit)
-        }
+        route.restoreReserve(from: defaults)
     }
 
     var displayPeaks: [Double] {
@@ -569,8 +578,10 @@ final class History {
 
     // A new choice starts over from that value.
     func choose(reserve: Int) {
-        guard !running, reserve != route.reserve else { return }
+        guard !running, reserve != route.reserve,
+              reserve == Route.adaptiveReserve || route.fixedReserves.contains(reserve) else { return }
         route.reserve = reserve
+        defaults.set(reserve, forKey: route.reserveKey)
         learn(0)
     }
 
@@ -583,7 +594,7 @@ final class History {
         guard !running, route.transport != transport else { return }
         route.unit = nil
         route.transport = transport
-        route.learned = min(max(defaults.integer(forKey: route.learnedKey), 0), Route.reserveLimit)
+        route.restoreReserve(from: defaults)
         if route.legacy && route.previewTrack >= StereoBus.master.rawValue { route.previewTrack = 0 }
         chooseDevice()
         message = ""
@@ -686,7 +697,7 @@ final class History {
         guard !running, !scanning, let args = route.arguments(devices: devices) else { return }
         defaults.set(route.device, forKey: route.mode.rawValue)
         defaults.set(route.ip, forKey: "interface")
-        defaults.set(route.reserve, forKey: "reserve")
+        defaults.set(route.reserve, forKey: route.reserveKey)
         defaults.set(route.compatibility006, forKey: "compatibility006")
         defaults.set(route.vban, forKey: "vban")
         if route.vban {

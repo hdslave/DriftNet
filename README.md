@@ -85,9 +85,9 @@ DriftNet's input panel. That build sends the two 16-track flows and no stereo
 buses. Each pair carries the mono track on both sides and inputs 33–40 stay
 silent. Turn it off for a newer DriftOS build.
 
-The receive reserve starts on **Adaptive**, 8 ms. Every setting is a minimum:
-DriftNet lengthens it, up to 20 ms, before it runs short, and remembers the
-longer reserve for the next session. Leave the device buffer at **Current**.
+The receive reserve starts on **Adaptive** at **8 ms** for native DriftNet
+and **10 ms** for VBAN / Emberline. Each protocol remembers its own selection
+and can grow to 20 ms. Leave the device buffer at **Current**.
 Try a 128- or 64-frame device buffer after a clean test with all tracks active.
 See [Mac setup and validation](mac/README.md).
 
@@ -103,9 +103,9 @@ Audio → Protocol**. **Auto** pairs matching builds. Choose **Mac IP** for
 an Emberline sender or another VBAN app on UDP 6980. [Stream names and
 routing](mac/README.md#vban--emberline) are in the Mac guide.
 
-**DriftNet** retains packet repair with a compatible sender. Either protocol
-can start with a **2 ms** reserve. Use **Adaptive** for recording if packet
-arrival times vary. These choices require builds with the new controls.
+Only native **DriftNet** offers a **2 ms** reserve and packet repair with
+a compatible sender. The VBAN menu starts at **4 ms**. Use **Adaptive**
+for recording. These choices require builds with the new controls.
 
 ## Build the Mac package
 

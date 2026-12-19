@@ -225,6 +225,10 @@ import AppKit
         precondition(!b.canStart)
         b.select(vb)
         let autoVban = b.route.arguments(devices: b.devices)!
+        precondition(autoVban[autoVban.firstIndex(of: "--latency-ms")! + 1] == "10")
+        b.route.reserve = 2
+        precondition(b.route.startReserve == 10)
+        b.route.reserve = Route.adaptiveReserve
         precondition(autoVban.contains("--vban") && autoVban.contains("--stereo") &&
                      autoVban.contains("--source") && !autoVban.contains("--repair") &&
                      !autoVban.contains("--vban-identify"))
@@ -374,19 +378,40 @@ import AppKit
         precondition(taught.route.startReserve == 11)
         taught.choose(reserve: 10)
         precondition(taught.route.startReserve == 10 && settings.integer(forKey: "neededReserve") == 0)
-        precondition(Route.fixedReserves.first == 2)
+        precondition(taught.route.fixedReserves.first == 2)
         taught.choose(reserve: 2)
         precondition(taught.route.startReserve == 2)
-        settings.set(2, forKey: "reserve")
         precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == 2)
         settings.set(9, forKey: "vbanNeededReserve")
         taught.choose(transport: .vban)
-        precondition(taught.route.reserve == 2 && taught.route.startReserve == 9)
-        taught.choose(transport: .driftnet)
-        precondition(taught.route.startReserve == 2)
+        precondition(taught.route.fixedReserves.first == 4 && !taught.route.fixedReserves.contains(2))
+        precondition(taught.route.reserve == Route.adaptiveReserve && taught.route.startReserve == 10)
+        taught.choose(reserve: 2)
+        precondition(taught.route.reserve == Route.adaptiveReserve && taught.route.learned == 9)
+        settings.set(true, forKey: "vban")
+        settings.set(2, forKey: "vbanReserve")
+        let upgraded = Bridge(helper: helper, defaults: settings, local: true)
+        precondition(upgraded.route.vban && upgraded.route.startReserve == 10)
+        taught.choose(reserve: 4)
+        precondition(taught.route.startReserve == 4 && settings.integer(forKey: "vbanNeededReserve") == 0)
+        precondition(settings.integer(forKey: "reserve") == 2)
+        settings.set(12, forKey: "vbanNeededReserve")
+        let reopened = Bridge(helper: helper, defaults: settings, local: true)
+        precondition(reopened.route.reserve == 4 && reopened.route.startReserve == 12)
+        reopened.choose(transport: .driftnet)
+        precondition(reopened.route.startReserve == 2)
+        reopened.choose(transport: .vban)
+        precondition(reopened.route.reserve == 4 && reopened.route.startReserve == 12)
+        reopened.choose(reserve: Route.adaptiveReserve)
+        precondition(reopened.route.startReserve == 10)
+        reopened.choose(transport: .driftnet)
+        precondition(reopened.route.startReserve == 2)
+        print("PASS — separate saved reserves, legacy 2 ms migration and VBAN Adaptive at 10 ms")
+        settings.removeObject(forKey: "vban")
+        settings.removeObject(forKey: "vbanReserve")
         settings.removeObject(forKey: "vbanNeededReserve")
         settings.set(3, forKey: "reserve")
-        precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == Route.adaptiveStart)
+        precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == 8)
         settings.removeObject(forKey: "reserve")
         try await checkHistory()
         checkPreview(b, settings: settings)
@@ -458,9 +483,9 @@ import AppKit
         guard !b.devices.isEmpty else { fatalError("No outputs \(b.message)") }
         print("Devices", b.devices.map { $0.label })
         if b.eligible.isEmpty { precondition(!b.canStart) }
-        let requested = CommandLine.arguments.dropFirst().first ?? "5"
+        let requested = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("--") }) ?? "adaptive"
         let reserve = requested == "adaptive" ? Route.adaptiveReserve : Int(requested) ?? 0
-        guard reserve == Route.adaptiveReserve || (2...100).contains(reserve) else { exit(1) }
+        guard reserve == Route.adaptiveReserve || (b.route.minimumReserve...100).contains(reserve) else { exit(1) }
         print("Testing reserve", requested)
         b.route.reserve = reserve
         b.route.mode = .silent

@@ -280,27 +280,34 @@ that IP address. **DAW** requires a 40-channel output such as the DriftNet drive
   the first pair. Other channels keep their source order. Master mirrors
   the first pair. Samples use DriftNet's 24-bit audio path.
 
-VBAN has no repair packets. Use **DriftNet** for automatic repair with a
-compatible sender. The two protocols remember reserve growth separately.
+VBAN has no repair packets. Start with **Adaptive** at **10 ms**, matching
+the [Emberline Bridge default](https://github.com/spember16/ember16-bridge/blob/28e4fdcb0ee695b6a3ee72ef97ebc3a1c4a1b5fb/Source/Main.cpp#L545-L549).
+The lowest fixed VBAN choice in the app is **4 ms**. Use **DriftNet**
+for automatic repair with a compatible sender.
 **DriftOS 0.0.6-alpha** compatibility applies only to native DriftNet. On
 older builds **Send 16 Tracks** was called **DriftNet 16 Tracks**.
 
 ## Latency and recovery
 
-The **Reserve** setting controls the Mac receive queue. Every choice is a
-minimum. **Adaptive** starts at 8 ms and a fixed value where you set it. When
-the device leaves less than 1 ms of audio queued, the reserve grows by 1 ms,
-which is not audible. A late packet also adds 1 ms and an interruption 2 ms, up
-to 20 ms. Stopping the sampler or losing a packet does not. Nor does a pause in
-the SP-16's own audio, when its project is too heavy for a moment: the missing
-sound was never made. DriftNet says so and logs it as an SP-16 pause. The app shows the
-reserve in use while routing.
+**Reserve** controls the Mac receive queue. The app treats each choice as a
+minimum and shows the current reserve while routing.
 
-DriftNet remembers a longer reserve for the next session. After ten clean
-minutes it tries 1 ms less the next time. Choosing another value starts over
-from there. Select **2 ms** for the shortest starting reserve on a clean link.
-Packets have arrived up to 2.3 ms late even on an idle SP-16. Use **Adaptive**
-for recording or if you hear dropouts. A saved 3 ms becomes **Adaptive**.
+| Protocol | Adaptive start | Fixed minimum choices in ms |
+| --- | ---: | --- |
+| DriftNet | 8 ms | 2, 4, 5, 6, 8, 10, 12, 20 |
+| VBAN / Emberline | 10 ms | 4, 5, 6, 8, 10, 12, 20 |
+
+Use **Adaptive** for recording. Try **2 ms** only on a clean native DriftNet
+link. Packets have arrived up to 2.3 ms late even on an idle SP-16.
+The app saves your choice and any learned increase separately for each
+protocol. On upgrade the old shared choice stays with native DriftNet and
+VBAN starts on Adaptive. An unsupported saved choice falls back to Adaptive.
+
+A late packet or less than 1 ms left in the queue can raise the reserve by
+1 ms. An interruption can add 2 ms, up to 20 ms. A source pause or a lost
+packet alone does not raise it. In DAW mode the app remembers increases and
+tries 1 ms less after ten clean minutes. Choosing another value resets
+learning for that protocol.
 
 **Device** can request a CoreAudio buffer size for the selected device. **Current** preserves
 the existing size. A specific size can change a shared device and remain in

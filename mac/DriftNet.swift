@@ -275,13 +275,15 @@ struct Content: View {
                                                               set: { bridge.choose(reserve: $0) })) {
                     let reserve = bridge.running ? bridge.meter.reserveMS : nil
                     Text(reserve.map { "\($0) ms · auto" } ?? "Adaptive").tag(Route.adaptiveReserve)
-                    ForEach(Route.fixedReserves, id: \.self) { n in
+                    ForEach(bridge.route.fixedReserves, id: \.self) { n in
                         // A choice is a minimum: show what is in use once it grows.
                         let grown = n == bridge.route.reserve ? reserve ?? n : n
                         Text(grown > n ? "\(grown) ms · auto" : "\(n) ms").tag(n)
                     }
                 }.help(bridge.running ? "Stop routing to choose another reserve."
-                       : "The minimum audio kept ready. Try 2 ms on a clean link. Use Adaptive for more protection against dropouts.")
+                       : bridge.route.vban
+                       ? "VBAN Adaptive starts at 10 ms. Use 4 ms or more for a fixed minimum."
+                       : "DriftNet Adaptive starts at 8 ms. Try 2 ms on a clean link.")
                 .labelsHidden().frame(width: 111).disabled(bridge.running)
                 if bridge.route.mode == .preview {
                     Text("Listen")
@@ -477,7 +479,7 @@ struct RoutingGuide: View {
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")
                     Text("5. Add four stereo tracks for **33–34 Master**, **35–36 FX return**, **37–38 Headphones** and **39–40 Input**. Input is the SP-16's dry INPUT L/R before any effect. Monitor one mix at a time to avoid doubling the sound.")
-                    Text("**VBAN / Emberline** uses UDP 6980. Choose **Mac IP**, leave the name blank and start on **All interfaces**. Select **DriftNet** in Emberline **SEND TO** or use this Mac’s wired IP. OUTPUTS uses the first eight channels. For another VBAN source, enter its exact stream name. Try **2 ms** only on a clean link. Native DriftNet adds packet repair.")
+                    Text("**VBAN / Emberline** uses UDP 6980. Choose **Mac IP**, leave the name blank and start on **All interfaces**. Select **DriftNet** in Emberline **SEND TO** or use this Mac’s wired IP. OUTPUTS uses the first eight channels. For another VBAN source, enter its exact stream name. VBAN has no packet repair. Start with **Adaptive** at **10 ms**.")
                     Text("With native DriftNet, **Stereo Tracks** and **Stereo Buses** default to **Auto**. Choose **On** for Mac IP or multicast. With **Stereo Tracks** off or on an older DriftOS build, each pair carries the mono track on both sides and inputs 39–40 stay silent. **Network Master** defaults to **Post DSI**. Choose **Pre DSI** to record the signal entering the master filter. This setting affects only inputs 33–34.")
                     Text("An older 22-channel driver keeps the previous layout: mono tracks on inputs 1–16 and the buses on 17–22. If it stays after an update, restart the Mac.")
 
@@ -485,7 +487,7 @@ struct RoutingGuide: View {
                         .accessibilityAddTraits(.isHeader)
                     Text("**Audio driver** at the bottom of DriftNet shows which driver is installed and loaded, and removes it. Remove the driver there before you move DriftNet to the Trash.")
                     Text("Running **DriftOS 0.0.6-alpha**? Turn on **DriftOS 0.0.6-alpha** in the input panel. It uses the two 16-track flows and no stereo buses. Each pair carries the mono track on both sides and inputs 33–40 stay silent. Turn it off for a newer DriftOS build.")
-                    Text("**Adaptive** starts at **8 ms**. You can select a minimum down to **2 ms**. DriftNet raises the reserve up to 20 ms as needed and remembers it for that protocol. Choose another value to start over.")
+                    Text("Native **DriftNet** offers packet repair and starts **Adaptive** at **8 ms**. Only DriftNet offers **2 ms** for clean links. Each protocol remembers its own selection and can grow to 20 ms. Choose another value to reset that protocol’s learned reserve.")
 
                     Text("DAWs with one device selector").font(.headline)
                         .accessibilityAddTraits(.isHeader)
