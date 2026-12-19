@@ -487,7 +487,16 @@ import AppKit
         let reserve = requested == "adaptive" ? Route.adaptiveReserve : Int(requested) ?? 0
         guard reserve == Route.adaptiveReserve || (b.route.minimumReserve...100).contains(reserve) else { exit(1) }
         print("Testing reserve", requested)
-        b.route.reserve = reserve
+        // CI uses 100 ms on shared runners. Use the learned floor for
+        // off-menu test values so SwiftUI always has a valid selection.
+        if reserve == Route.adaptiveReserve || b.route.fixedReserves.contains(reserve) {
+            b.route.reserve = reserve
+            b.route.learned = 0
+        } else {
+            b.route.reserve = reserve >= b.route.adaptiveStart ? Route.adaptiveReserve : b.route.minimumReserve
+            b.route.learned = reserve
+        }
+        precondition(b.route.startReserve == (reserve == Route.adaptiveReserve ? b.route.adaptiveStart : reserve))
         b.route.mode = .silent
         b.chooseDevice()
         b.interfaces = [Endpoint(name: "Loopback", address: "127.0.0.1")]
@@ -712,9 +721,10 @@ import AppKit
         print("PASS — selection, meter activity, stop and restart")
         if gap && report.under == 0 && report.overflow == 0 && report.late == 0 && report.catchup == 0 {
             print("PASS — no extra clock correction during the flow outage")
-            return
+        } else {
+            if report.errors { print("FAIL — discontinuous playout"); exit(2) }
+            print("PASS — continuous playout")
         }
-        if report.errors { print("FAIL — discontinuous playout"); exit(2) }
-        print("PASS — continuous playout")
+        print("PASS — smoke test complete")
     }
 }
