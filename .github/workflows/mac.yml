@@ -29,20 +29,42 @@ jobs:
           mac/test.sh 100 --loss
       - name: VBAN discovery and Emberline stereo channel routing
         run: mac/test.sh 100 --vban
-      - name: Install, upgrade, record, remove and reinstall
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          # Releases before 0.5.1 do not remove DriftNet.driver: start each
-          # upgrade from a Mac without this one.
-          for old in 0.3.8:22 0.4.0:40 0.5.0:40 0.5.1:40; do
-            gh release download "v${old%:*}" --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
-            mac/package/lifecycle.sh "out/DriftNet-$(uname -m).pkg" "out/old/DriftNet-${old%:*}-macOS-arm64.pkg" "${old#*:}"
-            sudo mac/package/scripts/remove-driver.sh --all /
-            sudo rm -rf /Applications/DriftNet.app
-          done
       - name: Keep the package
         uses: actions/upload-artifact@v4
         with:
           name: DriftNet-${{ matrix.os }}
           path: out/DriftNet-arm64.pkg
+  upgrade:
+    name: upgrade (${{ matrix.os }}, ${{ matrix.old }})
+    needs: package
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        os: [macos-15, macos-26]
+        old: ["0.3.8", "0.4.0", "0.5.0", "0.5.1"]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: DriftNet-${{ matrix.os }}
+          path: out
+      - name: Install, upgrade, record, remove and reinstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_VERSION: ${{ matrix.old }}
+        run: |
+          set -euo pipefail
+          pkg=out/DriftNet-arm64.pkg
+          pkgutil --expand-full "$pkg" out/expanded
+          payload=out/expanded/DriftNet-component.pkg/Payload
+          ditto "$payload/Applications/DriftNet.app" out/DriftNet.app
+          ditto "$payload/Library/Audio/Plug-Ins/HAL/DriftNet.driver" out/DriftNet.driver
+          gh release download "v$OLD_VERSION" --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
+          old_channels=40
+          if [[ $OLD_VERSION == 0.3.8 ]]; then old_channels=22; fi
+          mac/package/lifecycle.sh "$pkg" "out/old/DriftNet-$OLD_VERSION-macOS-arm64.pkg" "$old_channels"
