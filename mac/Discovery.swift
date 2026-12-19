@@ -217,7 +217,9 @@ final class Discovery {
         }
         seen = seen.filter { $0.key == selected || now - $0.value < 4.0 }
         words = words.filter { seen[$0.key] != nil }
-        let devices = seen.keys.sorted { ($0.ip, $0.id, $0.port) < ($1.ip, $1.id, $1.port) }
+        let devices = seen.keys.sorted {
+            ($0.ip, $0.id, $0.port, $0.vban ? 1 : 0) < ($1.ip, $1.id, $1.port, $1.vban ? 1 : 0)
+        }
         if devices != published {
             published = devices
             changed(devices)

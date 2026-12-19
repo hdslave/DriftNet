@@ -468,7 +468,9 @@ import AppKit
         // --older-word: the SP-16 of an earlier release, which knows only the older word.
         let vban = CommandLine.arguments.contains("--vban")
         if vban { b.choose(transport: .vban) }
-        let word = vban ? Discovery.vbanWord : CommandLine.arguments.contains("--older-word") ? Discovery.olderWord : Discovery.word
+        let olderWord = CommandLine.arguments.contains("--older-word")
+        let word = vban ? Discovery.vbanWord : olderWord ? Discovery.olderWord : Discovery.word
+        let alternateWord = vban ? Discovery.word : Discovery.vbanWord
         let sender = ControlPort(port: 0, local: true)!
         let other = ControlPort(port: 0, local: true)!
         let mac = Sampler(id: "", ip: "127.0.0.1", port: ControlPort.service)
@@ -478,6 +480,11 @@ import AppKit
         sender.send(word + " SP16 bad", to: mac)
         sender.send(word + " SP16 " + unit.id, to: mac)
         sender.send(word + " SP16 " + unit.id, to: mac)
+        var advertised = Set([unit])
+        if !olderWord {
+            sender.send(alternateWord + " SP16 " + unit.id, to: mac)
+            advertised.insert(Sampler(id: unit.id, ip: unit.ip, port: unit.port, vban: !vban))
+        }
         b.refresh()
         for _ in 0..<100 where b.scanning { try await Task.sleep(nanoseconds: 50_000_000) }
         guard !b.devices.isEmpty else { fatalError("No outputs \(b.message)") }
@@ -501,8 +508,9 @@ import AppKit
         b.chooseDevice()
         b.interfaces = [Endpoint(name: "Loopback", address: "127.0.0.1")]
         b.route.ip = "127.0.0.1"
-        for _ in 0..<60 where b.samplers.isEmpty { try await Task.sleep(nanoseconds: 50_000_000) }
-        precondition(b.samplers == [unit] && !b.canStart && sender.read() == nil)
+        for _ in 0..<60 where Set(b.samplers) != advertised { try await Task.sleep(nanoseconds: 50_000_000) }
+        precondition(Set(b.samplers) == advertised && b.matchingSamplers == [unit] &&
+                     !b.canStart && sender.read() == nil)
         b.select(unit)
         precondition(b.running && b.route.arguments(devices: b.devices)!.contains("--source"))
         defer { b.stop() }
@@ -520,6 +528,7 @@ import AppKit
         let offer = word + " OFFER " + unit.id + " " + keyText
         other.send(offer, to: mac)
         sender.send(word + " OFFER " + unit.id + " bad", to: mac)
+        if !olderWord { sender.send(alternateWord + " OFFER " + unit.id + " " + keyText, to: mac) }
         try await Task.sleep(nanoseconds: 250_000_000)
         precondition(sender.read() == nil && other.read() == nil)
         sender.send(offer, to: mac)

@@ -35,13 +35,16 @@ wait_for "$old_channels"
 # Leftovers: a Finder copy of the older release's driver, the app name used up to 0.3.3, and
 # another vendor's driver that must survive.
 sudo ditto /Applications/DriftNet.app /Applications/Spante.app
+sudo ditto /Applications/DriftNet.app "/Applications/DriftNet previous.app"
 if [[ -d "$hal/DriftNet.driver" ]]; then
     sudo ditto "$hal/DriftNet.driver" "$hal/DriftNet 2.driver"
     # The current app has the new ID. Give the fixture the legacy app's ID.
     sudo plutil -replace CFBundleIdentifier -string com.hdslave.Spante /Applications/Spante.app/Contents/Info.plist
+    sudo touch "$hal/DriftNet.driver/Contents/obsolete-file"
 else
     sudo ditto "$hal/Spante16.driver" "$hal/Spante16 2.driver"
 fi
+sudo touch /Applications/DriftNet.app/Contents/obsolete-file
 sudo mkdir -p "$hal/OtherVendor.driver/Contents"
 sudo plutil -create xml1 "$hal/OtherVendor.driver/Contents/Info.plist"
 sudo plutil -insert CFBundleIdentifier -string com.example.audio "$hal/OtherVendor.driver/Contents/Info.plist"
@@ -50,10 +53,14 @@ echo "== upgrade, without a restart"
 sudo installer -pkg "$pkg" -target /
 wait_for 40
 [[ $(ours) == 1 && -d "$hal/OtherVendor.driver" && ! -e /Applications/Spante.app && -d /Applications/DriftNet.app ]]
+[[ ! -e "/Applications/DriftNet previous.app" ]]
 [[ $(installed "$hal/DriftNet.driver") == "$version" && $(installed /Applications/DriftNet.app) == "$version" ]]
 # Nothing of the older release's names is left: its helper and its install record.
 [[ ! -e /Applications/DriftNet.app/Contents/MacOS/spante-rx ]]
 ! pkgutil --pkg-info com.hdslave.Spante.package >/dev/null 2>&1
+# The installed bundle contents must exactly match this build.
+diff -qr out/DriftNet.app /Applications/DriftNet.app
+diff -qr out/DriftNet.driver "$hal/DriftNet.driver"
 app_complete() {
     [[ -x /Applications/DriftNet.app/Contents/Resources/remove-driver.sh && -x /Applications/DriftNet.app/Contents/MacOS/driftnet-rx ]] && return
     echo "FAIL  $1: the installed app is incomplete" >&2

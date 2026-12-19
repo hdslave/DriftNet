@@ -474,7 +474,7 @@ struct RoutingGuide: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Record stereo tracks and buses").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and choose the same **Protocol** on both ends and set **Send 16 Tracks** to **Auto**. Allow DriftNet local network access if asked.")
+                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. On DriftOS, set Utility → Audio → Network Audio → **Send 16 Tracks** to **Auto**. Choose the protocol on the Mac. If **Protocol** is editable in Auto on the sampler, match the Mac there. Allow DriftNet local network access if asked.")
                     Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")

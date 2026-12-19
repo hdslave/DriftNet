@@ -49,9 +49,10 @@ feed one Mac in Auto mode.
 3. Save your work and quit your DAW and other audio apps. If you are
    upgrading, install over the existing copy. Open the package in Finder, follow
    Installer and approve the shared device with an administrator account.
-   Installer asks you to quit DriftNet if it is open. At the end it removes
-   the drivers and app of earlier versions and loads the new driver. Sound on
-   the Mac stops for a moment while that happens.
+   Installer asks you to quit DriftNet if it is open. It replaces the app and
+   driver, then removes identified DriftNet and legacy copies from the system
+   Applications and CoreAudio driver folders. It keeps your settings. Sound
+   on the Mac stops for a moment while the new driver loads.
    The installer is **unsigned and unnotarized**. The app and device have
    local ad hoc signatures. macOS blocks an unnotarized package the first time you open it.
    If you trust the source, open **System Settings → Privacy & Security**,
@@ -255,11 +256,12 @@ after use.
 
 ## VBAN / Emberline
 
-Stop routing before changing protocol. Under **SP-16 Input**, choose **VBAN /
-Emberline**. On DriftOS choose **Utility → Audio → Network Audio → Protocol →
-VBAN / Emberline**. Leave **Send 16 Tracks** on **Auto** and select the sampler.
-DriftOS and DriftNet use discovery only with matching protocols. To return to
-native routing, select **DriftNet** at both ends and reconnect.
+Connect the sampler and Mac by Ethernet. On DriftOS, leave **Utility →
+Audio → Network Audio → Send 16 Tracks** on **Auto**. On the Mac, choose
+**VBAN / Emberline** under **SP-16 Input** and select the sampler. A DriftOS
+sender with automatic protocol selection follows the Mac. If the sampler's
+**Protocol** setting is editable in Auto, choose the matching protocol there.
+To return to native routing, stop on the Mac, choose **DriftNet** and reconnect.
 
 For **Emberline**, choose **Mac IP** in DriftNet. Leave **Stream name** blank
 and select **All interfaces**. Start **Silent test** or **Stereo preview**,

@@ -30,7 +30,14 @@ populate() {
     ln -s "$root/elsewhere.driver" "$hal/Link.driver"
     bundle "$root/Applications/DriftNet.app" com.hdslave.DriftNet
     bundle "$root/Applications/Spante.app" com.hdslave.Spante     # the app up to 0.3.3
+    bundle "$root/Applications/DriftNet copy.app" com.hdslave.DriftNet
+    bundle "$root/Applications/Old Receiver.APP" com.hdslave.Spante
+    bundle "$root/Applications/DriftNet Tools.app" com.example.DriftNetTools
     bundle "$root/Applications/Other.app" com.example.Other
+    bundle "$root/elsewhere.app" com.hdslave.DriftNet
+    ln -s "$root/elsewhere.app" "$root/Applications/External.app"
+    mkdir -p "$root/Users/Test/Library/Preferences"
+    printf '%s\n' 'existing DriftNet settings' > "$root/Users/Test/Library/Preferences/com.hdslave.DriftNet.plist"
 }
 names() { (cd "$root" && ls "$hal" Applications) | sort | tr '\n' '|'; }
 others='Link.driver|OtherVendor.driver|DriftNetPro.driver|DriftNetTools.driver|Unknown.driver'
@@ -39,27 +46,29 @@ expect() {
     want=$(tr '|' '\n' <<< "$1" | sort | tr '\n' '|')
     got=$(names | tr '|' '\n' | /usr/bin/grep -v -e '^$' -e ':$' | sort | tr '\n' '|')
     [[ $got == "$want" ]] || { echo "FAIL  $2"; echo "expected $want"; echo "found    $got"; exit 1; }
-    [[ -d $root/elsewhere.driver ]]
+    [[ -d $root/elsewhere.driver && -d $root/elsewhere.app ]]
+    [[ $(cat "$root/Users/Test/Library/Preferences/com.hdslave.DriftNet.plist") == 'existing DriftNet settings' ]]
 }
 
 script=mac/package/scripts/remove-driver.sh
+apps='DriftNet.app|DriftNet Tools.app|External.app|Other.app'
 populate
 chflags -R uchg "$hal/DriftNet 2.driver" # locked in Finder
 "$script" --old "$root" > /dev/null
-expect "DriftNet.driver|DriftNet.app|Other.app|$others" "installer cleanup"
+expect "DriftNet.driver|$apps|$others" "installer cleanup"
 "$script" --old "$root" | /usr/bin/grep . && { echo "FAIL  second cleanup changed something"; exit 1; }
 populate
 "$script" --all "$root" > /dev/null
-expect "DriftNet.app|Spante.app|Other.app|$others" "driver removal"
+expect "$apps|Spante.app|DriftNet copy.app|Old Receiver.APP|$others" "driver removal"
 
 populate
 mac/package/scripts/postinstall DriftNet.pkg / "$root" / > /dev/null
-expect "DriftNet.driver|DriftNet.app|Other.app|$others" "postinstall"
+expect "DriftNet.driver|$apps|$others" "postinstall"
 # A copy that cannot be removed is reported and does not keep the others.
 populate
 chmod u-w "$hal/Old DriftNet.driver"
 if "$script" --old "$root" > /dev/null 2>&1; then echo "FAIL  hid a failed removal"; exit 1; fi
-expect "DriftNet.driver|Old DriftNet.driver|DriftNet.app|Other.app|$others" "cleanup past a failure"
+expect "DriftNet.driver|Old DriftNet.driver|$apps|$others" "cleanup past a failure"
 chmod u+w "$hal/Old DriftNet.driver"
 # A folder without drivers, and an app of the old name from another developer.
 rm -rf "${root:?}"/*

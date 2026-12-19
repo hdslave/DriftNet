@@ -2,8 +2,8 @@
 # Remove DriftNet's CoreAudio drivers and reload the audio system.
 #
 #   remove-driver.sh --all [ROOT]   every DriftNet driver (used by the app)
-#   remove-driver.sh --old [ROOT]   leftovers only: keep the current driver and
-#                                   app (used by the installer)
+#   remove-driver.sh --old [ROOT]   remove older and duplicate installations
+#                                  while keeping the newly installed bundles
 #
 # A bundle is removed only if it identifies itself as DriftNet's own device.
 # Other vendors' drivers are never touched. With a ROOT other than / the
@@ -44,7 +44,7 @@ remove() {
     fi
 }
 
-shopt -s nullglob
+shopt -s nullglob nocaseglob
 for bundle in "$hal"/*.driver; do
     [[ -d $bundle && ! -L $bundle ]] || continue
     id=$(identifier "$bundle")
@@ -62,12 +62,15 @@ for bundle in "$hal"/*.driver; do
     remove "$bundle"
 done
 
-# Releases up to 0.3.3 installed the app under its older name.
+# The package replaces the canonical app. Remove other installed copies by
+# their bundle ID, so both old names and Finder-renamed copies are covered.
 if [[ $mode == --old ]]; then
-    old="$root/Applications/Spante.app"
-    if [[ -d $old && ! -L $old && ! $old -ef $app && $(identifier "$old") == com.hdslave.spante ]]; then
-        remove "$old"
-    fi
+    for bundle in "$root/Applications"/*.app; do
+        [[ -d $bundle && ! -L $bundle && ! $bundle -ef $app ]] || continue
+        case $(identifier "$bundle") in
+            com.hdslave.driftnet|com.hdslave.spante) remove "$bundle" ;;
+        esac
+    done
 fi
 
 # Releases before 0.5.1 recorded the install under an older package ID.

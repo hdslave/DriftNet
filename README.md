@@ -97,11 +97,12 @@ remain available for networks that block discovery broadcasts.
 
 ## Choose a network protocol
 
-Stop routing and select **DriftNet** or **VBAN / Emberline** under **SP-16
-Input**. Set the same protocol on DriftOS under **Utility → Audio → Network
-Audio → Protocol**. **Auto** pairs matching builds. Choose **Mac IP** for
-an Emberline sender or another VBAN app on UDP 6980. [Stream names and
-routing](mac/README.md#vban--emberline) are in the Mac guide.
+With **Send 16 Tracks** on **Auto**, a DriftOS sender with automatic protocol
+selection follows the Mac. Choose **DriftNet** or **VBAN / Emberline** under
+**SP-16 Input** and select the sampler. On an earlier VBAN-capable DriftOS
+build, set the matching protocol under **Utility → Audio → Network Audio →
+Protocol**. Choose **Mac IP** for an Emberline sender or another VBAN app on
+UDP 6980. See the [Mac routing guide](mac/README.md#vban--emberline).
 
 Only native **DriftNet** offers a **2 ms** reserve and packet repair with
 a compatible sender. The VBAN menu starts at **4 ms**. Use **Adaptive**
