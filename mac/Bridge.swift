@@ -196,6 +196,11 @@ enum Mode: String, CaseIterable {
     }
 }
 
+enum AudioTransport: String, CaseIterable {
+    case driftnet = "DriftNet"
+    case vban = "VBAN / Emberline"
+}
+
 enum Input: String, CaseIterable { case auto = "Auto", manual = "Mac IP", multicast = "Multicast" }
 
 // The receiver's output layout. Stereo uses 40 channels: track t on
@@ -246,6 +251,16 @@ struct Route {
     var device = ""
     var ip = ""
     var input: Input = .auto
+    var transport: AudioTransport = .driftnet
+    var vban: Bool { transport == .vban }
+    var streamName = ""
+    var namedStream: Bool { vban && input != .auto && !streamName.isEmpty }
+    var validName: Bool { !namedStream || (streamName.utf8.count <= 16 && !streamName.utf8.contains(0)) }
+    var learnedKey: String { vban ? "vbanNeededReserve" : "neededReserve" }
+    var legacy: Bool { !vban && compatibility006 }
+    func accepts(_ output: Device) -> Bool {
+        mode.accepts(output) && (!vban || mode != .daw || output.channels >= Layout.stereo.channels)
+    }
     var unit: Sampler?
     var multicast: Bool { input == .multicast }
     var reserve = Route.adaptiveReserve
@@ -259,9 +274,15 @@ struct Route {
     // both channels, and DriftNet asks the sender for no extra flows.
     var compatibility006 = false
     var previewTrack = 0  // 0 = all strips, 1–16 = solo, 17–19 = stereo buses, 20 = dry input.
-    var previewBus: StereoBus? { compatibility006 ? nil : StereoBus(rawValue: previewTrack) }
+    var previewBus: StereoBus? { legacy ? nil : StereoBus(rawValue: previewTrack) }
+    var previewPairs: ClosedRange<Int> { 1...(namedStream ? 4 : 16) }
+    func previewBuses(devices: [Device]) -> [StereoBus] {
+        if namedStream { return [.master] }
+        return legacy ? [] : StereoBus.offered(in: layout(devices: devices))
+    }
 
     func layout(devices: [Device]) -> Layout {
+        if vban { return .stereo }
         switch mode {
         case .silent, .preview: return compatibility006 ? .tracks : .stereo
         case .daw:
@@ -273,21 +294,27 @@ struct Route {
     func usesBuses(devices: [Device]) -> Bool { layout(devices: devices) != .tracks }
     func usesStereo(devices: [Device]) -> Bool { layout(devices: devices) == .stereo }
     // The control messages that ask the sender for UDP 5008, 5010 and 5012.
-    func requestsBuses(devices: [Device]) -> Bool { !compatibility006 && usesBuses(devices: devices) }
-    func requestsStereo(devices: [Device]) -> Bool { !compatibility006 && usesStereo(devices: devices) }
+    func requestsBuses(devices: [Device]) -> Bool { !vban && !compatibility006 && usesBuses(devices: devices) }
+    func requestsStereo(devices: [Device]) -> Bool { !vban && !compatibility006 && usesStereo(devices: devices) }
     var requestedPeriod: Int { mode == .preview ? 0 : period }
 
     func arguments(devices: [Device]) -> [String]? {
         guard let output = devices.first(where: { $0.name == device }),
-              mode.accepts(output),
-              input != .auto || unit != nil,
+              accepts(output), validName,
+              input != .auto || unit?.vban == vban,
               !multicast || !ip.isEmpty else { return nil }
         var args = ["--split", "--live", "--meters", "--device-exact", "--device", device,
                     "--latency-ms", String(startReserve),
                     "--max-latency-ms", String(max(Self.reserveLimit, startReserve)), "--group",
                     multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
         if usesBuses(devices: devices) { args.append("--buses") }
-        if usesStereo(devices: devices) { args += ["--stereo", "--repair"] }
+        if vban {
+            args += ["--stereo", "--vban"]
+            if namedStream { args.append("--vban-stream=" + streamName) }
+            else if input == .manual { args.append("--vban-identify") }
+        } else if usesStereo(devices: devices) {
+            args += ["--stereo", "--repair"]
+        }
         if input == .auto, let unit { args += ["--source", unit.ip] }
         switch mode {
         case .daw: args.append("--multichannel")
@@ -295,9 +322,9 @@ struct Route {
         case .preview:
             args.append("--preview")
             if let bus = previewBus {
-                guard StereoBus.offered(in: layout(devices: devices)).contains(bus) else { return nil }
+                guard previewBuses(devices: devices).contains(bus) else { return nil }
                 args += ["--bus", bus.argument]
-            } else if (1...16).contains(previewTrack) {
+            } else if previewPairs.contains(previewTrack) {
                 args += ["--track", String(previewTrack)]
             } else if previewTrack != 0 { return nil }
         }
@@ -464,7 +491,8 @@ final class History {
     @Published var running = false
     @Published var scanning = false
     @Published var receiving = false
-    var eligible: [Device] { devices.filter(route.mode.accepts) }
+    var eligible: [Device] { devices.filter(route.accepts) }
+    var matchingSamplers: [Sampler] { samplers.filter { $0.vban == route.vban } }
     var canStart: Bool { !scanning && route.arguments(devices: devices) != nil }
     private var process: Process?
     private var retiring: Process?
@@ -516,6 +544,11 @@ final class History {
         })
         route.ip = defaults.string(forKey: "interface") ?? ""
         route.compatibility006 = defaults.bool(forKey: "compatibility006")
+        route.transport = defaults.bool(forKey: "vban") ? .vban : .driftnet
+        route.streamName = defaults.string(forKey: "vbanStream") ?? ""
+        if route.vban, let input = defaults.string(forKey: "vbanInput").flatMap(Input.init(rawValue:)) {
+            route.input = input
+        }
         var reserve = defaults.integer(forKey: "reserve")
         // 0.3.8 and earlier saved the old 5 ms default on every start. Move
         // that once to Adaptive. A later fixed choice is kept.
@@ -525,7 +558,7 @@ final class History {
         }
         if reserve == Route.adaptiveReserve || Route.fixedReserves.contains(reserve) {
             route.reserve = reserve
-            route.learned = min(max(defaults.integer(forKey: "neededReserve"), 0), Route.reserveLimit)
+            route.learned = min(max(defaults.integer(forKey: route.learnedKey), 0), Route.reserveLimit)
         }
     }
 
@@ -543,13 +576,23 @@ final class History {
 
     private func learn(_ ms: Int) {
         route.learned = ms
-        defaults.set(ms, forKey: "neededReserve")
+        defaults.set(ms, forKey: route.learnedKey)
+    }
+
+    func choose(transport: AudioTransport) {
+        guard !running, route.transport != transport else { return }
+        route.unit = nil
+        route.transport = transport
+        route.learned = min(max(defaults.integer(forKey: route.learnedKey), 0), Route.reserveLimit)
+        if route.legacy && route.previewTrack >= StereoBus.master.rawValue { route.previewTrack = 0 }
+        chooseDevice()
+        message = ""
     }
 
     var discoveryAvailable: Bool { discovery != nil }
 
     func select(_ unit: Sampler) {
-        guard !running, !scanning, route.input == .auto, samplers.contains(unit) else { return }
+        guard !running, !scanning, route.input == .auto, matchingSamplers.contains(unit) else { return }
         route.unit = unit
         // One click for the bundled device. A physical device or a change
         // to the shared buffer always needs an explicit Start.
@@ -645,6 +688,11 @@ final class History {
         defaults.set(route.ip, forKey: "interface")
         defaults.set(route.reserve, forKey: "reserve")
         defaults.set(route.compatibility006, forKey: "compatibility006")
+        defaults.set(route.vban, forKey: "vban")
+        if route.vban {
+            defaults.set(route.streamName, forKey: "vbanStream")
+            defaults.set(route.input.rawValue, forKey: "vbanInput")
+        }
 
         // The previous receiver must have released its ports.
         retiring?.waitUntilExit()
@@ -661,7 +709,7 @@ final class History {
         let run = sequence
         process = p
         running = true
-        history.note("start \(route.mode.rawValue), \(route.device), reserve \(startReserve) ms" +
+        history.note("start \(route.transport.rawValue) \(route.mode.rawValue), \(route.device), reserve \(startReserve) ms" +
                      (route.unit.map { ", SP-16 \($0.ip)" } ?? ""))
         requested = false
         flowStart = ProcessInfo.processInfo.systemUptime
@@ -722,7 +770,7 @@ final class History {
             // track preview needs the bus flow only for the stereo layout.
             let needsBuses = !(route.mode == .preview && route.previewBus == nil)
             let missing = flow.missing(at: now, needsBuses: needsBuses).flatMap { port -> Int? in
-                route.compatibility006 && port >= 5008 ? nil : port
+                route.legacy && port >= 5008 ? nil : port
             }
             if missing != missingPort { missingPort = missing }
             let active = flow.active(at: now) && next.frames > 0

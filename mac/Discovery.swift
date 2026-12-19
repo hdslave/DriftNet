@@ -6,6 +6,7 @@ struct Sampler: Identifiable, Hashable {
     let id: String
     let ip: String
     let port: UInt16
+    var vban = false
     var label: String { "SP-16   ·   \(ip)" }
 }
 
@@ -74,6 +75,7 @@ final class Discovery {
     // The first word of every control message. Releases before 0.5.1 used
     // the older one; a unit that announces only that one is answered in it.
     static let word = "DRIFTNET1"
+    static let vbanWord = "DRIFTNETVBAN1"
     static let olderWord = "SPANTE1"
 
     // The word to use with a unit that has announced itself in `heard`,
@@ -149,7 +151,7 @@ final class Discovery {
     }
 
     private func say(_ message: String, to peer: Sampler) -> String {
-        (words[peer] ?? Self.word) + " " + message
+        (peer.vban ? Self.vbanWord : words[peer] ?? Self.word) + " " + message
     }
 
     private static func token(_ s: String) -> Bool {
@@ -168,9 +170,9 @@ final class Discovery {
                 queue.asyncAfter(deadline: .now() + .milliseconds(80)) { source.resume() }
             }
             let parts = text.components(separatedBy: " ")
-            guard parts.count >= 3, parts[0] == Self.word || parts[0] == Self.olderWord,
+            guard parts.count >= 3, parts[0] == Self.word || parts[0] == Self.olderWord || parts[0] == Self.vbanWord,
                   Self.token(parts[2]), port > 0 else { continue }
-            let peer = Sampler(id: parts[2], ip: ip, port: port)
+            let peer = Sampler(id: parts[2], ip: ip, port: port, vban: parts[0] == Self.vbanWord)
             if parts[1] == "SP16", parts.count == 3 {
                 if seen.count < 32 || seen[peer] != nil {
                     seen[peer] = now

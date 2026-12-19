@@ -210,6 +210,39 @@ import AppKit
         compat.previewTrack = StereoBus.input.rawValue
         let input = compat.arguments(devices: mixed)!
         precondition(input.contains("--stereo") && input[input.firstIndex(of: "--bus")! + 1] == "input")
+        let vb = Sampler(id: unit.id, ip: unit.ip, port: 2, vban: true)
+        b.samplers = [unit, vb]
+        b.route = Route()
+        b.route.unit = unit
+        b.route.compatibility006 = true
+        b.choose(transport: .vban)
+        precondition(b.matchingSamplers == [vb] && b.route.unit == nil && !b.canStart)
+        precondition(!b.route.legacy && b.eligible.allSatisfy { $0.channels >= 40 })
+        b.route.mode = .preview
+        b.devices = Device.table(devices, driverName: "DriftNet SP-16", defaultName: "Test speakers")
+        b.chooseDevice()
+        b.select(unit)
+        precondition(!b.canStart)
+        b.select(vb)
+        let autoVban = b.route.arguments(devices: b.devices)!
+        precondition(autoVban.contains("--vban") && autoVban.contains("--stereo") &&
+                     autoVban.contains("--source") && !autoVban.contains("--repair") &&
+                     !autoVban.contains("--vban-identify"))
+        b.route.input = .manual
+        precondition(b.route.arguments(devices: b.devices)!.contains("--vban-identify"))
+        b.route.streamName = "Stream1"
+        let named = b.route.arguments(devices: b.devices)!
+        precondition(named.contains("--vban-stream=Stream1") && !named.contains("--vban-identify"))
+        precondition(b.route.previewBuses(devices: b.devices) == [.master])
+        precondition(b.route.previewPairs == 1...4)
+        b.route.previewTrack = 5
+        precondition(!b.canStart)
+        b.route.previewTrack = 0
+        b.route.streamName = String(repeating: "a", count: 17)
+        precondition(!b.canStart)
+        b.choose(transport: .driftnet)
+        precondition(b.route.legacy && b.matchingSamplers == [unit] && b.route.unit == nil)
+        print("PASS — VBAN selection, matching peers, stream names and return to native routing")
         b.route = Route()
         b.devices = []
         b.samplers = []
@@ -346,6 +379,12 @@ import AppKit
         precondition(taught.route.startReserve == 2)
         settings.set(2, forKey: "reserve")
         precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == 2)
+        settings.set(9, forKey: "vbanNeededReserve")
+        taught.choose(transport: .vban)
+        precondition(taught.route.reserve == 2 && taught.route.startReserve == 9)
+        taught.choose(transport: .driftnet)
+        precondition(taught.route.startReserve == 2)
+        settings.removeObject(forKey: "vbanNeededReserve")
         settings.set(3, forKey: "reserve")
         precondition(Bridge(helper: helper, defaults: settings, local: true).route.startReserve == Route.adaptiveStart)
         settings.removeObject(forKey: "reserve")
@@ -402,11 +441,13 @@ import AppKit
         print("PASS — the greeting word for current and earlier SP-16 releases, settings carried over once")
         print("PASS — the driver found by its ID among similar names, exact output and format selection")
         // --older-word: the SP-16 of an earlier release, which knows only the older word.
-        let word = CommandLine.arguments.contains("--older-word") ? Discovery.olderWord : Discovery.word
+        let vban = CommandLine.arguments.contains("--vban")
+        if vban { b.choose(transport: .vban) }
+        let word = vban ? Discovery.vbanWord : CommandLine.arguments.contains("--older-word") ? Discovery.olderWord : Discovery.word
         let sender = ControlPort(port: 0, local: true)!
         let other = ControlPort(port: 0, local: true)!
         let mac = Sampler(id: "", ip: "127.0.0.1", port: ControlPort.service)
-        let unit = Sampler(id: "1234567890abcdef", ip: mac.ip, port: sender.port)
+        let unit = Sampler(id: "1234567890abcdef", ip: mac.ip, port: sender.port, vban: vban)
         let keyText = "fedcba0987654321"
         precondition(b.discoveryAvailable && b.route.input == .auto)
         sender.send(word + " SP16 bad", to: mac)
@@ -448,10 +489,12 @@ import AppKit
         try await Task.sleep(nanoseconds: 250_000_000)
         precondition(sender.read() == nil && other.read() == nil)
         sender.send(offer, to: mac)
-        try await awaitPacket(word + " BUSES " + keyText)
-        try await awaitPacket(word + " STEREO " + keyText)
-        try await awaitPacket(word + " NATIVE " + keyText)
-        try await awaitPacket(word + " REPAIR " + keyText)
+        if !vban {
+            try await awaitPacket(word + " BUSES " + keyText)
+            try await awaitPacket(word + " STEREO " + keyText)
+            try await awaitPacket(word + " NATIVE " + keyText)
+            try await awaitPacket(word + " REPAIR " + keyText)
+        }
         try await awaitPacket(word + " PLAY " + keyText)
         print("PASS — automatic discovery, selection, challenge and source filtering")
         let source = Process()
@@ -485,7 +528,10 @@ import AppKit
         // ticks, each flow in turn.
         let loss = CommandLine.arguments.contains("--loss")
         precondition(!loss || (stereoSource && !gap))
-        if native && !gap { source.arguments?.append("-P") }
+        if vban {
+            precondition(native && !gap && !loss)
+            source.arguments = ["-g", "127.0.0.1", "-V", "-d", "19", "-R"]
+        } else if native && !gap { source.arguments?.append("-P") }
         if loss { source.arguments? += ["-X", "50"] + (native ? [] : ["-P"]) }
         if gap { source.arguments?.append(busGap ? "-H" : stereoGap ? "-K" : "-G") }
         // Every test channel carries a tone at 0.8: true L/R tracks in the
@@ -622,9 +668,21 @@ import AppKit
         try await Task.sleep(nanoseconds: 300_000_000)
         precondition(!b.running && !b.receiving)
         b.route.input = .manual
+        if vban {
+            precondition(Bridge(helper: helper, defaults: settings, local: true).route.vban)
+            b.choose(transport: .driftnet)
+            precondition(!b.route.vban && b.route.unit == nil)
+        }
+        // The helper reopens the audio device on restart. Require the same
+        // callback as initial startup and report the actual readiness time.
+        let restartAt = ProcessInfo.processInfo.systemUptime
         b.start()
-        try await Task.sleep(nanoseconds: 500_000_000)
-        guard b.running && !b.receiving && b.meter.quantum > 0 else { fatalError("Restart failed \(b.message)") }
+        for _ in 0..<100 where b.meter.quantum == 0 && b.running { try await Task.sleep(nanoseconds: 50_000_000) }
+        let restartMS = Int((ProcessInfo.processInfo.systemUptime - restartAt) * 1000)
+        guard b.running && !b.receiving && b.meter.quantum > 0 else {
+            fatalError("Restart failed after \(restartMS) ms, running \(b.running), quantum \(b.meter.quantum) \(b.message)")
+        }
+        print("Restart callback ready in", restartMS, "ms")
         b.stop()
         print("PASS — selection, meter activity, stop and restart")
         if gap && report.under == 0 && report.overflow == 0 && report.late == 0 && report.catchup == 0 {

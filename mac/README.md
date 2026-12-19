@@ -8,7 +8,7 @@ channels. A DriftOS build without **STEREO TRACKS** sends each track in mono;
 DriftNet then puts it on both sides of its pair, and the dry input stays
 silent. DriftOS 0.0.6-alpha sends only the 16 tracks; turn on the
 **DriftOS 0.0.6-alpha** toggle for that build.
-DriftNet uses the **DriftNet** network audio protocol. **DriftNet SP-16** is the
+DriftNet supports the **DriftNet** and **VBAN / Emberline** network audio options. **DriftNet SP-16** is the
 CoreAudio device that DriftNet installs for your DAW. One SP-16 can
 feed one Mac in Auto mode.
 
@@ -17,7 +17,7 @@ feed one Mac in Auto mode.
 - Use an **Apple silicon Mac with macOS 14 or newer** for the downloadable
   package. Check **Apple menu → About This Mac**. The package is arm64.
 - Use a [DriftOS build with DriftNet Auto](https://github.com/hdslave/DriftOS)
-  on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → DriftNet 16 TRACKS**.
+  on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → SEND 16 TRACKS**.
   If the row is absent, the sampler build lacks this feature. Installing
   the Mac package does not change your sampler. Stock SP-16 software
   cannot send these streams. For recovery after long mixer stalls, use
@@ -72,7 +72,7 @@ feed one Mac in Auto mode.
 
 You can listen without a DAW or the virtual audio device.
 
-1. Connect both devices to the same trusted network. Set **DriftNet 16 TRACKS**
+1. Connect both devices to the same trusted network. Set **SEND 16 TRACKS**
    to **AUTO** on the SP-16. In DriftNet, choose **Stereo preview** before
    selecting the sampler.
 2. Check the two-channel output. DriftNet remembers your last preview
@@ -178,7 +178,7 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
 ## Connect and record
 
 1. Plug the SP-16 and Mac into the same router or switch. On the sampler,
-   leave **DriftNet 16 TRACKS** on **AUTO**. **DESTINATION** should show
+   leave **SEND 16 TRACKS** on **AUTO**. **DESTINATION** should show
    **DISCOVERABLE** when ready. A unit with no usable IP address can take
    a few extra seconds while it requests one.
 2. Open **Applications → DriftNet**. Allow local network access if prompted.
@@ -252,6 +252,38 @@ ends for 239.16.0.16 and select the wired interface in DriftNet. Click **Start
 routing**. Both manual modes need a working IP configuration and transmit
 until disabled on the SP-16. Switch the sampler back to **AUTO** or **OFF**
 after use.
+
+## VBAN / Emberline
+
+Stop routing before changing protocol. Under **SP-16 Input**, choose **VBAN /
+Emberline**. On DriftOS choose **Utility → Audio → Network Audio → Protocol →
+VBAN / Emberline**. Leave **Send 16 Tracks** on **Auto** and select the sampler.
+DriftOS and DriftNet use discovery only with matching protocols. To return to
+native routing, select **DriftNet** at both ends and reconnect.
+
+For **Emberline**, choose **Mac IP** in DriftNet. Leave **Stream name** blank
+and select **All interfaces**. Start **Silent test** or **Stereo preview**,
+then choose **DriftNet** in the sender’s **SEND TO** list. While running in
+this mode DriftNet answers local VBAN identification requests on UDP **6980**
+with its application name. It omits the computer and account names. If the
+list is empty, select the wired interface and set the sender destination to
+that IP address. **DAW** requires a 40-channel output such as the DriftNet driver.
+
+- **TRACKS** uses the same 40-channel DAW layout as native stereo. Four named
+  streams carry the tracks. The master and the six remaining bus channels
+  arrive separately. If a stream is lost, the others continue.
+- **OUTPUTS** places the eight physical outputs on channels 1–8. **Master**
+  mirrors the first pair. Select **Track 1** to hear just that pair.
+- For a single VBAN stream enter its exact name, up to 16 UTF-8 bytes. In
+  **Mac IP** or **Multicast**, the receiver accepts 1–8 channels of signed
+  16-, 24-, 32-bit or float32 PCM at 44.1 or 48 kHz. Mono is duplicated to
+  the first pair. Other channels keep their source order. Master mirrors
+  the first pair. Samples use DriftNet's 24-bit audio path.
+
+VBAN has no repair packets. Use **DriftNet** for automatic repair with a
+compatible sender. The two protocols remember reserve growth separately.
+**DriftOS 0.0.6-alpha** compatibility applies only to native DriftNet. On
+older builds **Send 16 Tracks** was called **DriftNet 16 Tracks**.
 
 ## Latency and recovery
 

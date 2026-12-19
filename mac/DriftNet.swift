@@ -115,7 +115,7 @@ struct Content: View {
     private var status: String {
         if !bridge.running {
             if bridge.scanning { return "Scanning" }
-            if bridge.route.input == .auto { return bridge.samplers.isEmpty ? "Searching" : "Ready" }
+            if bridge.route.input == .auto { return bridge.matchingSamplers.isEmpty ? "Searching" : "Ready" }
             return "Stopped"
         }
         let stereoLayout = bridge.meter.stereoLayout
@@ -135,7 +135,9 @@ struct Content: View {
 
     private var inputHint: String {
         if bridge.running { return bridge.receiving ? "Receiving via Ethernet   ·   Auto" : "Connecting to SP-16…" }
-        if bridge.samplers.isEmpty { return "Use the same LAN and set DriftOS to AUTO." }
+        if bridge.matchingSamplers.isEmpty {
+            return bridge.route.vban ? "DriftOS VBAN Auto, or Mac IP for Emberline." : "Use the same LAN and set DriftOS to AUTO."
+        }
         if bridge.route.unit == nil { return "Select your SP-16." }
         return bridge.route.device.isEmpty ? "Choose an output device." : "SP-16 selected. Click \(startTitle)."
     }
@@ -143,6 +145,7 @@ struct Content: View {
     // Ports DriftNet listens on. In 0.0.6-alpha mode only the track flows arrive.
     private var networkPorts: String {
         let route = bridge.route
+        if route.vban { return "VBAN   /   PCM   /   UDP 6980" }
         if route.requestsStereo(devices: bridge.devices) { return "L24   /   UDP 5004 + 5006 + 5008 + 5010 + 5012 + 5014" }
         if route.requestsBuses(devices: bridge.devices) { return "L24   /   UDP 5004 + 5006 + 5008" }
         return "L24   /   UDP 5004 + 5006"
@@ -193,30 +196,36 @@ struct Content: View {
             HStack(spacing: 8) {
                 caption("01    SP-16 INPUT")
                 Spacer(minLength: 4)
-                Toggle("DriftOS 0.0.6-alpha", isOn: $bridge.route.compatibility006)
-                    .toggleStyle(.switch)
-                    .controlSize(.mini)
-                    .font(.system(size: 10, weight: .medium))
-                    .help("DriftOS 0.0.6-alpha compatibility: 16 mono tracks, no stereo buses.")
-                    .onChange(of: bridge.route.compatibility006) {
-                        if bridge.route.compatibility006 && bridge.route.previewTrack >= StereoBus.master.rawValue {
-                            bridge.route.previewTrack = 0
+                if !bridge.route.vban {
+                    Toggle("DriftOS 0.0.6-alpha", isOn: $bridge.route.compatibility006)
+                        .toggleStyle(.switch)
+                        .controlSize(.mini)
+                        .font(.system(size: 10, weight: .medium))
+                        .help("DriftOS 0.0.6-alpha compatibility: 16 mono tracks, no stereo buses.")
+                        .onChange(of: bridge.route.legacy) {
+                            if bridge.route.legacy && bridge.route.previewTrack >= StereoBus.master.rawValue {
+                                bridge.route.previewTrack = 0
+                            }
                         }
-                    }
+                }
             }
+            Picker("Network protocol", selection: Binding(get: { bridge.route.transport },
+                                                          set: { bridge.choose(transport: $0) })) {
+                ForEach(AudioTransport.allCases, id: \.self) { transport in Text(transport.rawValue).tag(transport) }
+            }.labelsHidden().pickerStyle(.segmented)
             Picker("Route", selection: $bridge.route.input) {
                 ForEach(Input.allCases, id: \.self) { input in Text(input.rawValue).tag(input) }
             }.labelsHidden().pickerStyle(.segmented)
             if bridge.route.input == .auto {
                 Menu {
-                    ForEach(bridge.samplers, id: \.self) { unit in
+                    ForEach(bridge.matchingSamplers, id: \.self) { unit in
                         Button(unit.label) { bridge.select(unit) }
                     }
                 } label: {
-                    Text(bridge.route.unit?.label ?? (bridge.samplers.isEmpty ? "Looking for an SP-16…" : "Select your SP-16"))
+                    Text(bridge.route.unit?.label ?? (bridge.matchingSamplers.isEmpty ? "Looking for an SP-16…" : "Select your SP-16"))
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .disabled(bridge.samplers.isEmpty)
+                .disabled(bridge.matchingSamplers.isEmpty)
                 Text(inputHint)
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(mint)
             } else {
@@ -233,8 +242,15 @@ struct Content: View {
                     } label: { Image(systemName: "doc.on.doc") }
                     .help("Copy Mac IP address").disabled(bridge.route.ip.isEmpty)
                 }
-                Text(bridge.route.multicast ? "DriftOS   →   MULTICAST   ·   239.16.0.16" :
-                     (bridge.route.ip.isEmpty ? "Choose a wired address to show the Mac IP." : "DriftOS   →   MAC IP   ·   \(bridge.route.ip)"))
+                if bridge.route.vban {
+                    TextField("Stream name (blank for Emberline)", text: $bridge.route.streamName)
+                        .textFieldStyle(.roundedBorder)
+                        .help("Leave blank for SP16 tracks or outputs. Otherwise enter the exact VBAN stream name, up to 16 bytes.")
+                }
+                Text(bridge.route.multicast ? "MULTICAST   ·   239.16.0.16" :
+                     (bridge.route.ip.isEmpty ? (bridge.route.vban && !bridge.route.namedStream
+                        ? "Start, then choose DriftNet in SEND TO." : "Choose a wired address to show the Mac IP.") :
+                     (bridge.route.vban ? "VBAN   →   \(bridge.route.ip)   ·   UDP 6980" : "DriftOS   →   MAC IP   ·   \(bridge.route.ip)")))
                     .font(.system(size: 12, weight: .medium)).foregroundStyle(mint)
             }
         }.frame(maxWidth: .infinity, alignment: .leading)
@@ -270,15 +286,16 @@ struct Content: View {
                 if bridge.route.mode == .preview {
                     Text("Listen")
                     Picker("Preview tracks", selection: $bridge.route.previewTrack) {
-                        Text("All tracks").tag(0)
-                        if !bridge.route.compatibility006 {
-                            ForEach(StereoBus.offered(in: bridge.route.layout(devices: bridge.devices)), id: \.self) { bus in
-                                Text(bus.label).tag(bus.rawValue)
-                            }
+                        Text(bridge.route.namedStream ? "All pairs" : "All tracks").tag(0)
+                        ForEach(bridge.route.previewBuses(devices: bridge.devices), id: \.self) { bus in
+                            Text(bus.label).tag(bus.rawValue)
                         }
-                        ForEach(1...16, id: \.self) { n in Text("Track \(n)").tag(n) }
+                        ForEach(bridge.route.previewPairs, id: \.self) { n in
+                            Text(bridge.route.namedStream ? "Pair \(n)" : "Track \(n)").tag(n)
+                        }
                     }.labelsHidden().frame(width: 104)
-                    .help(bridge.route.compatibility006 ? "Tracks play in mono." : "Tracks play in stereo when DriftOS sends STEREO TRACKS.")
+                    .help(bridge.route.vban ? "VBAN plays the stereo pairs present in the incoming stream." :
+                          (bridge.route.legacy ? "Tracks play in mono." : "Tracks play in stereo when DriftOS sends STEREO TRACKS."))
                 } else {
                     Text("Device")
                     Picker("Device buffer", selection: $bridge.route.period) {
@@ -294,6 +311,12 @@ struct Content: View {
         HStack(spacing: 10) {
             if !bridge.discoveryAvailable && bridge.route.input == .auto {
                 Text("Discovery port 52167 is busy. Quit any other audio receivers, then reopen DriftNet.").foregroundStyle(.orange)
+            } else if !bridge.route.validName {
+                Text("Enter a VBAN stream name of up to 16 UTF-8 bytes. Leave it blank for Emberline.").foregroundStyle(.orange)
+            } else if bridge.route.vban && bridge.missingPort != nil {
+                Text("A VBAN stream is missing. Check the Emberline streams on UDP 6980.").foregroundStyle(.orange)
+            } else if bridge.route.vban && bridge.route.mode == .daw && bridge.eligible.isEmpty && !bridge.scanning {
+                Text("VBAN needs a 40-channel DAW output. Install the DriftNet driver or select Stereo preview.").foregroundStyle(.orange)
             } else if bridge.missingPort == 5008 {
                 Text("Stereo buses unavailable. For DriftOS 0.0.6-alpha, stop and turn on its toggle. Otherwise check UDP 5008 and DriftOS → Network Audio → Stereo Buses.")
                     .foregroundStyle(.orange)
@@ -317,7 +340,7 @@ struct Content: View {
                 Text("Connect a two-channel output or enable your Mac speakers, then click Refresh devices.")
             } else if bridge.running && bridge.route.requestedPeriod != 0 && bridge.meter.quantum != 0 && bridge.route.requestedPeriod != bridge.meter.quantum {
                 Text("Device period differs from the request. Check the actual frame count below.").foregroundStyle(.orange)
-            } else if bridge.running && bridge.meter.pauses > 0 && bridge.meter.pauses >= bridge.meter.under {
+            } else if bridge.running && !bridge.route.namedStream && bridge.meter.pauses > 0 && bridge.meter.pauses >= bridge.meter.under {
                 let count = bridge.meter.pauses
                 Text("The SP-16's own audio paused \(count == 1 ? "once" : "\(count) times"), so there was nothing to receive. A longer reserve doesn't help. Lighten the project on the SP-16.")
                     .foregroundStyle(.orange)
@@ -329,12 +352,14 @@ struct Content: View {
                 }
             } else if bridge.running && bridge.meter.catchup > 0 {
                 Text("Extra clock correction detected. Check device sample rates and scheduling.").foregroundStyle(.orange)
+            } else if bridge.route.namedStream {
+                Text("A named VBAN stream uses the first 1–8 channels. Master mirrors the first pair. Lower your monitoring volume before starting.")
             } else if bridge.monoTracks {
                 Text("DriftOS is sending mono tracks: each plays on both sides of its pair. For stereo, use a DriftOS build with Stereo Tracks set to AUTO, or ON for manual routes.")
             } else {
                 switch bridge.route.mode {
                 case .daw:
-                    switch (bridge.route.layout(devices: bridge.devices), bridge.route.compatibility006) {
+                    switch (bridge.route.layout(devices: bridge.devices), bridge.route.legacy) {
                     case (.stereo, true):
                         Text("DriftOS 0.0.6-alpha: each pair of inputs 1–32 carries one mono track. Inputs 33–40 stay silent.")
                     case (_, true):
@@ -348,16 +373,16 @@ struct Content: View {
                     }
                 case .preview:
                     if bridge.route.previewBus == .input {
-                        Text("Input preview plays the SP-16's dry input. It needs Stereo Tracks in DriftOS. Lower your volume before starting.")
+                        Text("Input preview plays the SP-16's dry input. Use the stereo track layout and lower your volume before starting.")
                     } else if let bus = bridge.route.previewBus {
                         Text("\(bus.label) preview uses the stereo bus from DriftOS. Lower your volume before starting.")
                     } else if bridge.running {
                         Text("Preview plays through both speakers. Stop to change tracks or switch to DAW routing.")
                     } else if bridge.route.previewTrack == 0 {
-                        Text(bridge.route.compatibility006 ?
+                        Text(bridge.route.legacy ?
                              "Hear all 16 tracks mixed to both speakers. Check your output and lower the volume before starting." :
                              "Hear all 16 tracks mixed in stereo. Check your output and lower the volume before starting.")
-                    } else if bridge.route.compatibility006 {
+                    } else if bridge.route.legacy {
                         Text("Track \(bridge.route.previewTrack) plays on both sides at its original level. Lower the volume first. A single track can be louder than the mix.")
                     } else {
                         Text("Track \(bridge.route.previewTrack) plays in stereo at its original level. Lower the volume first. A single track can be louder than the mix.")
@@ -379,7 +404,7 @@ struct Content: View {
                 output
             }
             .disabled(bridge.running || bridge.scanning)
-            .padding(18).frame(height: 155)
+            .padding(18).frame(height: bridge.route.vban && bridge.route.input != .auto ? 225 : 192)
             .background(plate, in: RoundedRectangle(cornerRadius: 12))
             notice
             VStack(alignment: .leading, spacing: 16) {
@@ -397,16 +422,16 @@ struct Content: View {
                     counter("GAP FRAMES", String(bridge.meter.missing + bridge.meter.busMissing + bridge.meter.stereoMissing),
                             bad: bridge.meter.missing + bridge.meter.busMissing + bridge.meter.stereoMissing > 0)
                     counter("LATE", String(bridge.meter.late), bad: bridge.meter.late > 0)
-                    counter("REPAIRED", String(bridge.meter.repaired))
-                        .help("Lost packets rebuilt exactly. They cost no audio.")
+                    counter("REPAIRED", bridge.route.vban ? "—" : String(bridge.meter.repaired))
+                        .help(bridge.route.vban ? "VBAN has no repair packets." : "Lost packets rebuilt exactly. They cost no audio.")
                     counter("RESETS", String(bridge.meter.resets + bridge.meter.overflow), bad: bridge.meter.resets + bridge.meter.overflow > 0)
                     counter("PEAK PPM", String(bridge.meter.ppm), bad: bridge.meter.catchup > 0)
                 }
             }.padding(18).background(plate, in: RoundedRectangle(cornerRadius: 12))
             HStack {
                 Button("Routing guide") { showHelp = true }
-                WebDisplayButton(target: WebDisplay.target(for: bridge.route, samplers: bridge.samplers),
-                                 samplers: bridge.samplers)
+                WebDisplayButton(target: WebDisplay.target(for: bridge.route, samplers: bridge.matchingSamplers),
+                                 samplers: bridge.matchingSamplers)
                 DriverButton(bridge: bridge)
                 Spacer()
                 Button { bridge.refresh() } label: { Label("Refresh devices", systemImage: "arrow.clockwise") }
@@ -415,6 +440,11 @@ struct Content: View {
         }
         .padding(24).frame(width: 790).background(canvas)
         .tint(mint).preferredColorScheme(.dark)
+        .onChange(of: bridge.route.namedStream) {
+            if bridge.route.namedStream && bridge.route.previewTrack > 4 && bridge.route.previewBus != .master {
+                bridge.route.previewTrack = 0
+            }
+        }
         .onAppear { bridge.refresh() }
         .onDisappear { bridge.stop() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in bridge.stop() }
@@ -442,19 +472,20 @@ struct RoutingGuide: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Record stereo tracks and buses").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and set **DriftNet 16 TRACKS** to **AUTO**. Allow DriftNet local network access if asked.")
+                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. In DriftOS, open Utility → Audio → Network Audio and choose the same **Protocol** on both ends and set **Send 16 Tracks** to **Auto**. Allow DriftNet local network access if asked.")
                     Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")
                     Text("5. Add four stereo tracks for **33–34 Master**, **35–36 FX return**, **37–38 Headphones** and **39–40 Input**. Input is the SP-16's dry INPUT L/R before any effect. Monitor one mix at a time to avoid doubling the sound.")
-                    Text("In DriftOS → Network Audio, **Stereo Tracks** and **Stereo Buses** default to **Auto**. Choose **On** for Mac IP or multicast. With **Stereo Tracks** off or on an older DriftOS build, each pair carries the mono track on both sides and inputs 39–40 stay silent. **Network Master** defaults to **Post DSI**. Choose **Pre DSI** to record the signal entering the master filter. This setting affects only inputs 33–34.")
+                    Text("**VBAN / Emberline** uses UDP 6980. Choose **Mac IP**, leave the name blank and start on **All interfaces**. Select **DriftNet** in Emberline **SEND TO** or use this Mac’s wired IP. OUTPUTS uses the first eight channels. For another VBAN source, enter its exact stream name. Try **2 ms** only on a clean link. Native DriftNet adds packet repair.")
+                    Text("With native DriftNet, **Stereo Tracks** and **Stereo Buses** default to **Auto**. Choose **On** for Mac IP or multicast. With **Stereo Tracks** off or on an older DriftOS build, each pair carries the mono track on both sides and inputs 39–40 stay silent. **Network Master** defaults to **Post DSI**. Choose **Pre DSI** to record the signal entering the master filter. This setting affects only inputs 33–34.")
                     Text("An older 22-channel driver keeps the previous layout: mono tracks on inputs 1–16 and the buses on 17–22. If it stays after an update, restart the Mac.")
 
                     Text("Audio driver").font(.headline)
                         .accessibilityAddTraits(.isHeader)
                     Text("**Audio driver** at the bottom of DriftNet shows which driver is installed and loaded, and removes it. Remove the driver there before you move DriftNet to the Trash.")
                     Text("Running **DriftOS 0.0.6-alpha**? Turn on **DriftOS 0.0.6-alpha** in the input panel. It uses the two 16-track flows and no stereo buses. Each pair carries the mono track on both sides and inputs 33–40 stay silent. Turn it off for a newer DriftOS build.")
-                    Text("**Adaptive** reserve starts at **8 ms**. A fixed reserve starts at the value you choose. Either one grows up to **20 ms** before DriftNet runs short, and DriftNet remembers the longer reserve. Choose another value to start over.")
+                    Text("**Adaptive** starts at **8 ms**. You can select a minimum down to **2 ms**. DriftNet raises the reserve up to 20 ms as needed and remembers it for that protocol. Choose another value to start over.")
 
                     Text("DAWs with one device selector").font(.headline)
                         .accessibilityAddTraits(.isHeader)

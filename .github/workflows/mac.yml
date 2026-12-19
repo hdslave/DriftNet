@@ -27,6 +27,8 @@ jobs:
         run: |
           mac/test.sh 100 --older-word
           mac/test.sh 100 --loss
+      - name: VBAN discovery and Emberline stereo channel routing
+        run: mac/test.sh 100 --vban
       - name: Install, upgrade, record, remove and reinstall
         env:
           GH_TOKEN: ${{ github.token }}

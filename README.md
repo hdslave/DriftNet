@@ -3,7 +3,7 @@
 Record 16 stereo tracks plus the stereo master, send FX return, headphone
 mix and dry input from a TORAIZ SP-16 on a Mac over wired Ethernet.
 DriftNet finds the sampler and receives audio over the
-[DriftNet protocol](https://github.com/hdslave/DriftNet-protocol). One installer includes
+[DriftNet protocol](https://github.com/hdslave/DriftNet-protocol) or VBAN / Emberline. One installer includes
 DriftNet and the **DriftNet SP-16** CoreAudio device for your DAW.
 
 **[Download DriftNet for Mac](https://github.com/hdslave/DriftNet/releases/latest)** · **[Setup and troubleshooting](mac/README.md)** · **[Build from source](#build-the-mac-package)**
@@ -94,6 +94,18 @@ See [Mac setup and validation](mac/README.md).
 Audio is unencrypted. Only use Auto on a trusted network. Choose **OFF**
 on the SP-16 to disable discovery and streaming. **Mac IP** and **Multicast**
 remain available for networks that block discovery broadcasts.
+
+## Choose a network protocol
+
+Stop routing and select **DriftNet** or **VBAN / Emberline** under **SP-16
+Input**. Set the same protocol on DriftOS under **Utility → Audio → Network
+Audio → Protocol**. **Auto** pairs matching builds. Choose **Mac IP** for
+an Emberline sender or another VBAN app on UDP 6980. [Stream names and
+routing](mac/README.md#vban--emberline) are in the Mac guide.
+
+**DriftNet** retains packet repair with a compatible sender. Either protocol
+can start with a **2 ms** reserve. Use **Adaptive** for recording if packet
+arrival times vary. These choices require builds with the new controls.
 
 ## Build the Mac package
 
