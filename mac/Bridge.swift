@@ -309,15 +309,16 @@ struct Route {
     func requestsStereo(devices: [Device]) -> Bool { !vban && !compatibility006 && usesStereo(devices: devices) }
     var requestedPeriod: Int { mode == .preview ? 0 : period }
 
-    func arguments(devices: [Device]) -> [String]? {
+    func arguments(devices: [Device], clocked: Bool = false) -> [String]? {
         guard let output = devices.first(where: { $0.name == device }),
               accepts(output), validName,
               input != .auto || unit?.vban == vban,
               !multicast || !ip.isEmpty else { return nil }
-        var args = ["--split", "--live", "--meters", "--device-exact", "--device", device,
-                    "--latency-ms", String(startReserve),
-                    "--max-latency-ms", String(max(Self.reserveLimit, startReserve)), "--group",
-                    multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
+        var args = clocked ? ["--split", "--null", "--meters"]
+                           : ["--split", "--live", "--meters", "--device-exact", "--device", device]
+        args += ["--latency-ms", String(startReserve),
+                 "--max-latency-ms", String(max(Self.reserveLimit, startReserve)), "--group",
+                 multicast ? "239.16.0.16" : (input == .auto || ip.isEmpty ? "0.0.0.0" : ip)]
         if usesBuses(devices: devices) { args.append("--buses") }
         if vban {
             args += ["--stereo", "--vban"]
@@ -327,20 +328,22 @@ struct Route {
             args += ["--stereo", "--repair"]
         }
         if input == .auto, let unit { args += ["--source", unit.ip] }
-        switch mode {
-        case .daw: args.append("--multichannel")
-        case .silent: args.append("--silent")
-        case .preview:
-            args.append("--preview")
-            if let bus = previewBus {
-                guard previewBuses(devices: devices).contains(bus) else { return nil }
-                args += ["--bus", bus.argument]
-            } else if previewPairs.contains(previewTrack) {
-                args += ["--track", String(previewTrack)]
-            } else if previewTrack != 0 { return nil }
+        if !clocked {
+            switch mode {
+            case .daw: args.append("--multichannel")
+            case .silent: args.append("--silent")
+            case .preview:
+                args.append("--preview")
+                if let bus = previewBus {
+                    guard previewBuses(devices: devices).contains(bus) else { return nil }
+                    args += ["--bus", bus.argument]
+                } else if previewPairs.contains(previewTrack) {
+                    args += ["--track", String(previewTrack)]
+                } else if previewTrack != 0 { return nil }
+            }
         }
         if multicast { args += ["--interface", ip] }
-        if requestedPeriod > 0 { args += ["--device-frames", String(requestedPeriod)] }
+        if !clocked && requestedPeriod > 0 { args += ["--device-frames", String(requestedPeriod)] }
         return args
     }
 }
@@ -507,6 +510,9 @@ final class History {
     var canStart: Bool { !scanning && route.arguments(devices: devices) != nil }
     private var process: Process?
     private var retiring: Process?
+#if SMOKE
+    var smokeClockedOutput = false
+#endif
     @Published private(set) var missingPort: Int?
     // Not a fault: this sender has no stereo tracks.
     var monoTracks: Bool { missingPort == 5010 && !meter.stereoLayout }
@@ -694,7 +700,13 @@ final class History {
     }
 
     func start() {
-        guard !running, !scanning, let args = route.arguments(devices: devices) else { return }
+        guard !running, !scanning else { return }
+#if SMOKE
+        let args = route.arguments(devices: devices, clocked: smokeClockedOutput)
+#else
+        let args = route.arguments(devices: devices)
+#endif
+        guard let args else { return }
         defaults.set(route.device, forKey: route.mode.rawValue)
         defaults.set(route.ip, forKey: "interface")
         defaults.set(route.reserve, forKey: route.reserveKey)

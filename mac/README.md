@@ -396,8 +396,10 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
   silent CoreAudio playout for 15 seconds with 40
   generated channels (`driftnet-tx -s -B -N`), local discovery on UDP 52167 and media on UDP
   5004/5006/5008/5010/5012/5014. It checks selection, the BUSES, STEREO, NATIVE and REPAIR requests, renewals,
-  meter activity, Stop and helper
-  restart. Use `--stall-ui` to hold the test UI for 4.5 seconds. Quit
+  meter activity, Stop and helper restart. On the development Mac the installed test hook reserves both
+  Colima slots, the DriftNet ports and Mac audio for the run. Initial playout still uses CoreAudio. The local
+  restart check uses the receiver's clocked output so system audio capture cannot stall a device reopen.
+  CI and `--coreaudio-restart` exercise the CoreAudio reopen. Use `--stall-ui` to hold the test UI for 4.5 seconds. Quit
   DriftNet first. Use `mac/test.sh 5 --flow-gap` to suppress
   UDP 5006 (tracks 5–8) for nine seconds and verify their return, or
   `mac/test.sh 5 --stereo-gap` to do the same with UDP 5010 and 5012

@@ -162,6 +162,9 @@ import AppKit
         let silent = b.route.arguments(devices: b.devices)!
         precondition(silent.contains("--silent") && !silent.contains("--track") && !silent.contains("--preview"))
         precondition(silent.contains("--buses") && silent.contains("--stereo"))
+        let clocked = Set(b.route.arguments(devices: b.devices, clocked: true)!)
+        precondition(clocked.isSuperset(of: ["--null", "--meters", "--split", "--stereo"]))
+        precondition(clocked.isDisjoint(with: ["--live", "--silent", "--device", "--device-exact"]))
         // A fixed choice is a minimum that grows before it runs short.
         precondition(silent[silent.firstIndex(of: "--latency-ms")! + 1] == "5")
         precondition(silent[silent.firstIndex(of: "--max-latency-ms")! + 1] == "20")
@@ -716,14 +719,18 @@ import AppKit
             b.choose(transport: .driftnet)
             precondition(!b.route.vban && b.route.unit == nil)
         }
-        // The helper reopens the audio device on restart. Require the same
-        // callback as initial startup and report the actual readiness time.
+        // Keep the real receiver restart and meter check on the development Mac
+        // without reopening CoreAudio while a system audio tap may be changing.
+        b.smokeClockedOutput = ProcessInfo.processInfo.environment["DRIFTNET_SMOKE_CLOCKED_RESTART"] == "1"
+            && !CommandLine.arguments.contains("--coreaudio-restart")
+        let restartOutput = b.smokeClockedOutput ? "clocked receiver output" : "CoreAudio"
+        print("Restart output:", restartOutput)
         let restartAt = ProcessInfo.processInfo.systemUptime
         b.start()
         for _ in 0..<100 where b.meter.quantum == 0 && b.running { try await Task.sleep(nanoseconds: 50_000_000) }
         let restartMS = Int((ProcessInfo.processInfo.systemUptime - restartAt) * 1000)
         guard b.running && !b.receiving && b.meter.quantum > 0 else {
-            fatalError("Restart failed after \(restartMS) ms, running \(b.running), quantum \(b.meter.quantum) \(b.message)")
+            fatalError("\(restartOutput) restart failed after \(restartMS) ms, running \(b.running), quantum \(b.meter.quantum) \(b.message)")
         }
         print("Restart callback ready in", restartMS, "ms")
         b.stop()

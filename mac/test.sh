@@ -3,7 +3,12 @@ set -euo pipefail
 job_hook="${SP16_JOB_HOOK:-${HOME:-}/Library/Application Support/hdslave-development/test-job.sh}"
 if [ -r "$job_hook" ]; then
     . "$job_hook"
-    sp16_test_job "$(cd "$(dirname "$0")/.." && pwd -P)" --resource driftnet-live -- "$(cd "$(dirname "$0")" && pwd -P)/${0##*/}" "$@"
+    sp16_test_job "$(cd "$(dirname "$0")/.." && pwd -P)" \
+        --colima exclusive --resource driftnet-live --resource mac-audio \
+        -- "$(cd "$(dirname "$0")" && pwd -P)/${0##*/}" "$@"
+    if [[ ${CI:-} != true ]]; then
+        export DRIFTNET_SMOKE_CLOCKED_RESTART=1
+    fi
 fi
 cd "$(dirname "$0")/.."
 make -C protocol/tx
