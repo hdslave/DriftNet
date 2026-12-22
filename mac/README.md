@@ -36,8 +36,8 @@ feed one Mac in Auto mode.
 
 ## Install once
 
-1. Download **DriftNet-0.6.2-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.6.2 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.2).
+1. Download **DriftNet-0.6.3-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.6.3 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.3).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -46,7 +46,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.6.2-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.6.3-macOS-arm64.pkg
    ```
 
 3. Save your work and quit your DAW and other audio apps. If you are
@@ -119,6 +119,10 @@ sides. Turn the toggle off for a newer build.
 | 39–40 | Stereo | Dry input: INPUT L/R as the converter delivers it, before any effect. Not affected by mute. |
 
 Add one stereo track per pair and assign the lower input to the left side.
+The driver also publishes channel names to CoreAudio (`Track 1 L`, `Track 1 R`
+through `Track 16 L`, `Track 16 R`, then `Master L`/`R`, `FX Return L`/`R`,
+`Phones L`/`R` and `Input L`/`R`); applications that read channel names show
+them, while some DAWs list channel numbers only.
 Check the input numbers again if you use an aggregate. Monitor one mix at
 a time. The master can already include the send return. Global mute applies
 to inputs 1–38, not to the dry input. The headphone mix may contain private
@@ -393,9 +397,13 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.6.2. The pinned protocol receiver
+- DriftNet and its driver are version 0.6.3. The pinned protocol receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
+- The driver publishes per-channel CoreAudio names (`Track 1 L`/`R` through
+  `Track 16 L`/`R`, `Master L`/`R`, `FX Return L`/`R`, `Phones L`/`R` and
+  `Input L`/`R`) on the device channel elements in both scopes. The driver
+  probe checks all 40 names, rejects element 0 and elements past 40.
 - Opening Web Display from DriftNet connects the browser page straight away
   with DriftOS builds that no longer ask for the eight-digit code. Older
   DriftOS pages with the code field still work, and older DriftNet builds

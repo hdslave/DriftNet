@@ -64,6 +64,37 @@ int main(int argc, char** argv) {
     assert(CFEqual(outputName, CFSTR("DriftNet SP-16")));
     CFRelease(outputName);
     CFRelease(uid);
+    // Channel names are exposed on the device channel elements in both scopes.
+    auto checkChannelName = [&](UInt32 scope, UInt32 element, CFStringRef want) {
+        AudioObjectPropertyAddress a {kAudioObjectPropertyElementName, scope, element};
+        assert(api.HasProperty(d, dev, 0, &a));
+        UInt32 n = 0;
+        assert(!api.GetPropertyDataSize(d, dev, 0, &a, 0, nullptr, &n));
+        assert(n == sizeof(CFStringRef));
+        CFStringRef got = nullptr;
+        assert(!api.GetPropertyData(d, dev, 0, &a, 0, nullptr, n, &n, &got));
+        assert(n == sizeof(got) && got && CFEqual(got, want));
+        CFRelease(got);
+    };
+    static const char* const groups[] = {"Master", "FX Return", "Phones", "Input"};
+    for (UInt32 c = 1; c <= channels; ++c) {
+        char text[32] {};
+        if (c <= 32)
+            std::snprintf(text, sizeof(text), "Track %u %s", (c + 1) / 2, c % 2 ? "L" : "R");
+        else
+            std::snprintf(text, sizeof(text), "%s %s", groups[(c - 33) / 2], c % 2 ? "L" : "R");
+        CFStringRef expected = CFStringCreateWithCString(nullptr, text, kCFStringEncodingUTF8);
+        assert(expected);
+        checkChannelName(kAudioObjectPropertyScopeInput, c, expected);
+        checkChannelName(kAudioObjectPropertyScopeOutput, c, expected);
+        CFRelease(expected);
+    }
+    const AudioObjectPropertyAddress noMain {kAudioObjectPropertyElementName, kAudioObjectPropertyScopeInput,
+                                             kAudioObjectPropertyElementMain};
+    const AudioObjectPropertyAddress noExtra {kAudioObjectPropertyElementName, kAudioObjectPropertyScopeInput,
+                                              channels + 1};
+    assert(!api.HasProperty(d, dev, 0, &noMain));
+    assert(!api.HasProperty(d, dev, 0, &noExtra));
     for (auto stream : {input, output}) {
         AudioStreamBasicDescription fmt {};
         read(stream, kAudioStreamPropertyVirtualFormat, fmt);

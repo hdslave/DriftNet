@@ -103,6 +103,24 @@ struct Reply {
 // DAW projects and aggregate devices find the device by this UID.
 CFStringRef uid() { return CFSTR("com.hdslave.DriftNet.device"); }
 
+// Per-channel names in the 40-channel loopback layout. CoreAudio asks for
+// names on the device's channel elements (1–40) in the input and output scopes.
+CFStringRef channelName(UInt32 channel) {
+    static const CFStringRef names[channels] = {
+        CFSTR("Track 1 L"), CFSTR("Track 1 R"), CFSTR("Track 2 L"), CFSTR("Track 2 R"),
+        CFSTR("Track 3 L"), CFSTR("Track 3 R"), CFSTR("Track 4 L"), CFSTR("Track 4 R"),
+        CFSTR("Track 5 L"), CFSTR("Track 5 R"), CFSTR("Track 6 L"), CFSTR("Track 6 R"),
+        CFSTR("Track 7 L"), CFSTR("Track 7 R"), CFSTR("Track 8 L"), CFSTR("Track 8 R"),
+        CFSTR("Track 9 L"), CFSTR("Track 9 R"), CFSTR("Track 10 L"), CFSTR("Track 10 R"),
+        CFSTR("Track 11 L"), CFSTR("Track 11 R"), CFSTR("Track 12 L"), CFSTR("Track 12 R"),
+        CFSTR("Track 13 L"), CFSTR("Track 13 R"), CFSTR("Track 14 L"), CFSTR("Track 14 R"),
+        CFSTR("Track 15 L"), CFSTR("Track 15 R"), CFSTR("Track 16 L"), CFSTR("Track 16 R"),
+        CFSTR("Master L"), CFSTR("Master R"), CFSTR("FX Return L"), CFSTR("FX Return R"),
+        CFSTR("Phones L"), CFSTR("Phones R"), CFSTR("Input L"), CFSTR("Input R"),
+    };
+    return channel >= 1 && channel <= channels ? names[channel - 1] : nullptr;
+}
+
 OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier, Reply r) {
     if (!a || !r.used) return invalid;
     *r.used = 0;
@@ -110,8 +128,13 @@ OSStatus property(ID obj, const Address* a, UInt32 qsize, const void* qualifier,
     const bool stream = obj == input || obj == output;
     const bool in = a->mScope == kAudioObjectPropertyScopeInput;
     const bool out = a->mScope == kAudioObjectPropertyScopeOutput;
-    if (a->mElement != kAudioObjectPropertyElementMain) return unknown;
     const auto key = a->mSelector;
+    if (a->mElement != kAudioObjectPropertyElementMain) {
+        if (obj == device && (in || out) && a->mElement >= 1 && a->mElement <= channels &&
+            key == kAudioObjectPropertyElementName)
+            return r.text(channelName(a->mElement));
+        return unknown;
+    }
     switch (key) {
         case kAudioObjectPropertyBaseClass: return r.number(kAudioObjectClassID);
         case kAudioObjectPropertyClass: return r.number(stream ? UInt32(kAudioStreamClassID) :
