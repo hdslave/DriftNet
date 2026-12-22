@@ -36,8 +36,8 @@ feed one Mac in Auto mode.
 
 ## Install once
 
-1. Download **DriftNet-0.6.3-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.6.3 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.3).
+1. Download **DriftNet-0.6.4-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.6.4 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.4).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -46,7 +46,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.6.3-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.6.4-macOS-arm64.pkg
    ```
 
 3. Save your work and quit your DAW and other audio apps. If you are
@@ -397,7 +397,7 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.6.3. The pinned protocol receiver
+- DriftNet and its driver are version 0.6.4. The pinned protocol receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
 - The driver publishes per-channel CoreAudio names (`Track 1 L`/`R` through
