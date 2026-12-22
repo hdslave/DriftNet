@@ -23,7 +23,7 @@ interoperability still need verification.
 ## Listen on Mac speakers or headphones
 
 With both devices on the same trusted network, choose **Stereo preview**
-before selecting the SP-16. Check the two-channel output, start
+before the SP-16 connects. Check the two-channel output, start
 with low volume and click **Start preview**. **Listen** lets you check the
 track mix or one track, or **Master**, **FX return**, **Phones** or
 **Input**, the SP-16's dry input. All play in stereo. Click **Stop** before
@@ -42,13 +42,18 @@ display and controls use plain HTTP. See the [display guide](mac/README.md#open-
 1. Quit your audio apps and install DriftNet. The installer removes earlier
    versions and loads the new device. Open **DriftNet** from Applications and
    allow local network access.
-2. Connect the SP-16 and Mac to the same trusted LAN. Wired Ethernet
-   is recommended for both. Use a [DriftOS](https://github.com/hdslave/DriftOS)
-   build with DriftNet Auto support. **UTILITY → AUDIO → NETWORK AUDIO**
-   defaults to **AUTO**. The SP-16 advertises itself without sending audio.
-3. In DriftNet, select the SP-16 under **Auto**. The app opens **DriftNet SP-16**
-   and starts the stream. Check the meters. Use **Silent test** to check
-   a stereo device without playing audio. Stop before switching modes.
+2. Connect the SP-16 and Mac to the same trusted LAN, or directly with one
+   cable. Wired Ethernet is recommended for both. Use a
+   [DriftOS](https://github.com/hdslave/DriftOS) build with DriftNet Auto
+   support. **UTILITY → AUDIO → NETWORK AUDIO** defaults to **AUTO**. The
+   SP-16 advertises itself without sending audio. On a direct cable with no
+   router, DriftNet answers the SP-16's DHCP request with a temporary
+   169.254.x.x address while the Mac port has a link-local address.
+3. In DriftNet, leave **DriftNet** selected under **SP-16 Input**. DriftNet
+   finds the SP-16 under **Auto** and connects itself. The app opens
+   **DriftNet SP-16** and starts the stream. Check the meters. Use
+   **Silent test** to check a stereo device without playing audio. Stop
+   before switching modes.
 4. Set the DAW to **48 kHz**. Choose **DriftNet SP-16** as the input and your
    speakers or audio interface as the output. If your DAW has one device
    selector, [set up an Aggregate Device](mac/README.md#one-audio-device-selector).
@@ -99,7 +104,7 @@ remain available for networks that block discovery broadcasts.
 
 With **Send 16 Tracks** on **Auto**, a DriftOS sender with automatic protocol
 selection follows the Mac. Choose **DriftNet** or **VBAN / Emberline** under
-**SP-16 Input** and select the sampler. On an earlier VBAN-capable DriftOS
+**SP-16 Input**; if several samplers appear, choose yours. On an earlier VBAN-capable DriftOS
 build, set the matching protocol under **Utility → Audio → Network Audio →
 Protocol**. Choose **Mac IP** for an Emberline sender or another VBAN app on
 UDP 6980. See the [Mac routing guide](mac/README.md#vban--emberline).

@@ -34,7 +34,7 @@ plutil -lint "$app/Contents/Info.plist"
 cp "$CARGO_TARGET_DIR/release/driftnet-rx" "$bin/driftnet-rx"
 test "$("$bin/driftnet-rx" --version)" = "driftnet-rx $receiver_version"
 swiftc -swift-version 5 -target "$(uname -m)-apple-macos14.0" -parse-as-library -O -whole-module-optimization \
-    mac/Discovery.swift mac/Bridge.swift mac/WebDisplay.swift mac/Driver.swift mac/DriftNet.swift -o "$bin/DriftNet"
+    mac/Discovery.swift mac/Lease.swift mac/Bridge.swift mac/WebDisplay.swift mac/Driver.swift mac/DriftNet.swift -o "$bin/DriftNet"
 codesign --force --sign - "$bin/driftnet-rx"
 codesign --force --sign - "$app"
 codesign --verify --deep --strict --verbose=2 "$app"

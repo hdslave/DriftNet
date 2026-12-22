@@ -493,6 +493,7 @@ final class History {
     @Published var route = Route()
     @Published var samplers: [Sampler] = []
     private var discovery: Discovery?
+    private var lease: LeaseServer?
     private var requested = false
     private var activity: NSObjectProtocol?
     private var flowStart: TimeInterval = 0
@@ -551,6 +552,7 @@ final class History {
                 if !self.running, let current = self.route.unit, !units.contains(current) {
                     self.route.unit = nil
                 }
+                self.autoSelectIfPossible()
             }
         }, busy: { [weak self] unit in
             DispatchQueue.main.async {
@@ -575,6 +577,11 @@ final class History {
             defaults.set(true, forKey: "adaptiveDefault")
         }
         route.restoreReserve(from: defaults)
+        if !local {
+            lease = LeaseServer { [weak self] text in
+                DispatchQueue.main.async { self?.history.note(text) }
+            }
+        }
     }
 
     var displayPeaks: [Double] {
@@ -615,6 +622,15 @@ final class History {
         // to the shared buffer always needs an explicit Start.
         let bundled = devices.contains { $0.name == route.device && $0.isDriver }
         if route.requestedPeriod == 0 && (route.mode == .silent || (route.mode == .daw && bundled)) { start() }
+    }
+
+    // With one compatible SP-16 on the link, connect without a click. A
+    // manual route or a selected unit is left alone; several units still
+    // leave the choice to the user.
+    func autoSelectIfPossible() {
+        guard !running, !scanning, route.input == .auto, route.unit == nil else { return }
+        let matches = matchingSamplers
+        if matches.count == 1 { select(matches[0]) }
     }
 
     func chooseDevice() {
@@ -668,6 +684,7 @@ final class History {
                 self.chooseDevice()
                 self.message = errorText
                 self.scanning = false
+                self.autoSelectIfPossible()
             }
         }
     }

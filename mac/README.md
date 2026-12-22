@@ -23,7 +23,10 @@ feed one Mac in Auto mode.
   cannot send these streams. For recovery after long mixer stalls, use
   a build with [this DriftOS sender update](https://github.com/hdslave/DriftOS/commit/ab227e72eabbb120ebecfcf69e00a1b7faa650ac).
 - Use one trusted wired LAN with both devices on the same IPv4 subnet.
-  A router with DHCP is the simplest starting point. Use a USB Ethernet
+  A router with DHCP is the simplest starting point. A direct Mac-to-SP-16
+  cable also works: while the Mac's Ethernet port has a link-local
+  (169.254.x.x) address and no DHCP server answers, DriftNet offers the
+  SP-16 a temporary address on that link. Use a USB Ethernet
   adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery. If the
   Mac is on the same network by both Ethernet and Wi-Fi, turn Wi-Fi off: the
   audio could otherwise arrive over it.
@@ -33,8 +36,8 @@ feed one Mac in Auto mode.
 
 ## Install once
 
-1. Download **DriftNet-0.6.0-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.6.0 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.0).
+1. Download **DriftNet-0.6.1-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.6.1 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.1).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -43,7 +46,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.6.0-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.6.1-macOS-arm64.pkg
    ```
 
 3. Save your work and quit your DAW and other audio apps. If you are
@@ -81,7 +84,7 @@ You can listen without a DAW or the virtual audio device.
    Choose your MacBook speakers or headphones. Click **Refresh devices**
    after connecting a new output.
 3. Choose a source under **Listen**. Turn the volume
-   down, select your SP-16 under **Auto** and click **Start preview**.
+   down. DriftNet selects the SP-16 automatically under **Auto**; click **Start preview**.
    **All tracks** mixes the left sides of the 16 tracks to the left speaker
    and the right sides to the right, at one-quarter level, and gently limits
    loud peaks. A single track plays in stereo at its original level and can
@@ -178,14 +181,18 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
 
 ## Connect and record
 
-1. Plug the SP-16 and Mac into the same router or switch. On the sampler,
-   leave **SEND 16 TRACKS** on **AUTO**. **DESTINATION** should show
-   **DISCOVERABLE** when ready. A unit with no usable IP address can take
-   a few extra seconds while it requests one.
+1. Plug the SP-16 and Mac into the same router or switch, or directly with
+   one cable. On the sampler, leave **SEND 16 TRACKS** on **AUTO**.
+   **DESTINATION** should show **DISCOVERABLE** when ready. A unit with no
+   usable IP address can take a few extra seconds while it requests one.
+   On a direct cable with no router, DriftNet answers the SP-16's DHCP
+   request with a temporary 169.254.x.x address while the Mac port holds a
+   link-local address.
 2. Open **Applications → DriftNet**. Allow local network access if prompted.
    Keep **DAW**, **DriftNet SP-16**, **Adaptive** reserve and **Current**
-   device buffer. Under **Auto**, choose the SP-16. Selecting it starts the
-   stream. With a manually chosen output or buffer, press **Start routing**.
+   device buffer. Under **Auto**, DriftNet selects the only compatible
+   SP-16 and starts the stream itself. If several samplers appear, choose
+   yours. With a manually chosen output or buffer, press **Start routing**.
    DriftNet identifies the bundled device by its CoreAudio ID. If the ID
    cannot be verified, refresh devices and check the output before starting
    manually. Other DAW interfaces require an explicit start.
@@ -211,8 +218,8 @@ travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the interne
    inputs in the DAW if needed, then arm the tracks and leave DriftNet open.
 6. Solo one SP-16 track at a time and check the matching DAW meter. Play
    all 16 for a minute, make a short recording and check it before a take.
-   Click **Stop** in DriftNet when finished. After a reboot or address change,
-   select the SP-16 again.
+   Click **Stop** in DriftNet when finished. After a reboot or address
+   change, DriftNet reconnects when the SP-16 announces itself again.
 
 ### One audio device selector
 
@@ -231,10 +238,10 @@ See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/10
 
 | Symptom | What to check |
 | --- | --- |
-| No SP-16 appears | Check **AUTO**, both Ethernet links, and **System Settings → Privacy & Security → Local Network → DriftNet** where available. See [Apple’s local network guide](https://support.apple.com/guide/mac-help/mchla4f49138/mac). Allow UDP 52167 for discovery and control, and UDP 5004, 5006, 5008, 5010 and 5012 for audio. Guest networks, separate VLANs and client isolation can block broadcasts. |
+| No SP-16 appears | Check **AUTO**, both Ethernet links, and **System Settings → Privacy & Security → Local Network → DriftNet** where available. See [Apple’s local network guide](https://support.apple.com/guide/mac-help/mchla4f49138/mac). Allow UDP 52167 for discovery and control, and UDP 5004, 5006, 5008, 5010 and 5012 for audio. Guest networks, separate VLANs and client isolation can block broadcasts. On a direct cable, DriftNet’s temporary DHCP offer needs the Mac port to show a 169.254.x.x address; keep DriftNet open for a few seconds after plugging in. |
 | Web Display won’t open | Check **WEB DISPLAY** is on and enter the current **BROWSER ADDRESS**. Check TCP 8080 on the trusted LAN. **WAITING FOR ETHERNET** means the sampler needs an IPv4 address. If the setting is absent, update DriftOS. |
 | Browser cannot pair | Disconnect the previous tab and use the current eight-digit code. If the IP changed, open Web Display again. |
-| **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a unit with the system DHCP client available it can add a temporary wired address. Without a working DHCP path both devices need usable addresses on the same subnet. |
+| **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a direct Mac-to-SP-16 cable with no router, leave DriftNet open: it offers the SP-16 a temporary 169.254.x.x address while the Mac port has a link-local address. On a router network, check that the router's DHCP is working and both devices are on the same subnet. |
 | **DriftNet SP-16** missing | Click **Audio driver** in DriftNet and follow its advice, then click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
 | The DAW rejects 48 kHz or disables the input | If you’re on a version before **0.3.6**, install the latest DriftNet and restart the Mac to load the updated driver. Set the DAW and monitoring device to **48 kHz**, then reselect **DriftNet SP-16** as input. If you use an aggregate, check its devices in Audio MIDI Setup and reselect it in the DAW. |
 | Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check the input numbers: track 1 is on 1–2, track 2 on 3–4. Stop **Silent test** or **Stereo preview** and select **DAW** before recording. |
@@ -258,10 +265,12 @@ after use.
 
 Connect the sampler and Mac by Ethernet. On DriftOS, leave **Utility →
 Audio → Network Audio → Send 16 Tracks** on **Auto**. On the Mac, choose
-**VBAN / Emberline** under **SP-16 Input** and select the sampler. A DriftOS
+**VBAN / Emberline** under **SP-16 Input**; DriftNet connects the sampler
+automatically under **Auto** (if several appear, choose yours). A DriftOS
 sender with automatic protocol selection follows the Mac. If the sampler's
 **Protocol** setting is editable in Auto, choose the matching protocol there.
-To return to native routing, stop on the Mac, choose **DriftNet** and reconnect.
+To return to native routing, stop on the Mac, choose **DriftNet**; it connects
+the sampler again automatically.
 
 For **Emberline**, choose **Mac IP** in DriftNet. Leave **Stream name** blank
 and select **All interfaces**. Start **Silent test** or **Stereo preview**,
@@ -381,9 +390,14 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.6.0. The pinned protocol receiver
+- DriftNet and its driver are version 0.6.1. The pinned protocol receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
+- On a direct Mac-to-SP-16 cable, DriftNet answers the SP-16's DHCP request
+  while the Mac port holds a link-local (169.254.x.x) address, then connects
+  the sampler automatically under Auto. The smoke test checks the offer and
+  acknowledgement packets and automatic selection; the live link, automatic
+  selection and the responder were checked on the development Mac.
 - The display check requests only the root page on TCP 8080. It rejects
   redirects and unexpected pages. It never attempts pairing or requests frames.
 - `mac/build.sh` builds for the current Mac architecture, tests the actual

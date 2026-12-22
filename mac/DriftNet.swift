@@ -138,7 +138,9 @@ struct Content: View {
         if bridge.matchingSamplers.isEmpty {
             return bridge.route.vban ? "DriftOS VBAN Auto, or Mac IP for Emberline." : "Use the same LAN and set DriftOS to AUTO."
         }
-        if bridge.route.unit == nil { return "Select your SP-16." }
+        if bridge.route.unit == nil {
+            return bridge.matchingSamplers.count > 1 ? "Select your SP-16." : "Connecting to the SP-16…"
+        }
         return bridge.route.device.isEmpty ? "Choose an output device." : "SP-16 selected. Click \(startTitle)."
     }
 
@@ -447,6 +449,10 @@ struct Content: View {
                 bridge.route.previewTrack = 0
             }
         }
+        .onChange(of: bridge.route.input) {
+            if bridge.route.input == .auto { bridge.autoSelectIfPossible() }
+        }
+        .onChange(of: bridge.route.transport) { bridge.autoSelectIfPossible() }
         .onAppear { bridge.refresh() }
         .onDisappear { bridge.stop() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in bridge.stop() }
@@ -474,8 +480,8 @@ struct RoutingGuide: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Record stereo tracks and buses").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("1. Connect the SP-16 and Mac to the same trusted wired network. On DriftOS, set Utility → Audio → Network Audio → **Send 16 Tracks** to **Auto**. Choose the protocol on the Mac. If **Protocol** is editable in Auto on the sampler, match the Mac there. Allow DriftNet local network access if asked.")
-                    Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. Select your SP-16 under **Auto**. If routing doesn’t start, click **Start routing**.")
+                    Text("1. Connect the SP-16 and Mac to the same trusted wired network, or directly with one cable. On DriftOS, set Utility → Audio → Network Audio → **Send 16 Tracks** to **Auto**. Choose the protocol on the Mac. If **Protocol** is editable in Auto on the sampler, match the Mac there. Allow DriftNet local network access if asked.")
+                    Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. DriftNet finds the SP-16 and connects automatically under **Auto**; if several appear, choose yours. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")
                     Text("5. Add four stereo tracks for **33–34 Master**, **35–36 FX return**, **37–38 Headphones** and **39–40 Input**. Input is the SP-16's dry INPUT L/R before any effect. Monitor one mix at a time to avoid doubling the sound.")

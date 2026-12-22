@@ -34,6 +34,81 @@ import AppKit
         print("PASS — display selection, fixed IPv4 endpoint and pairing page detection")
     }
 
+    // Direct-link DHCP: DriftNet answers the SP-16's udhcpc so a cable-only
+    // setup gets a temporary address without a router.
+    static func checkLease() {
+        let up = UInt32(IFF_UP), loop = UInt32(IFF_LOOPBACK)
+        precondition(LinkInterface.eligible(address: [169, 254, 251, 11], netmask: [255, 255, 0, 0], flags: up))
+        precondition(!LinkInterface.eligible(address: [169, 254, 251, 11], netmask: [255, 255, 0, 0], flags: up | loop))
+        precondition(!LinkInterface.eligible(address: [192, 168, 12, 100], netmask: [255, 255, 255, 0], flags: up))
+        precondition(!LinkInterface.eligible(address: [169, 254, 0, 0], netmask: [255, 255, 0, 0], flags: up))
+        precondition(!LinkInterface.eligible(address: [169, 254, 255, 255], netmask: [255, 255, 0, 0], flags: up))
+        let link = LinkInterface(name: "en12", index: 1, address: [169, 254, 251, 11], netmask: [255, 255, 0, 0])
+        precondition(link.broadcastString == "169.254.255.255")
+        func request(type: UInt8, vendor: String = "udhcpc 1.20.2",
+                     mac: [UInt8] = [0xc8, 0x3d, 0xfc, 0x03, 0x2e, 0x2a]) -> [UInt8] {
+            var p = [UInt8](repeating: 0, count: 300)
+            p[0] = 1; p[1] = 1; p[2] = 6
+            p[4] = 0x12; p[5] = 0x34; p[6] = 0x56; p[7] = 0x78
+            p.replaceSubrange(28..<34, with: mac)
+            p[236] = 0x63; p[237] = 0x82; p[238] = 0x53; p[239] = 0x63
+            var i = 240
+            func option(_ code: UInt8, _ value: [UInt8]) {
+                p[i] = code; p[i + 1] = UInt8(value.count)
+                p.replaceSubrange((i + 2)..<(i + 2 + value.count), with: value)
+                i += 2 + value.count
+            }
+            option(53, [type])
+            option(60, Array(vendor.utf8))
+            p[i] = 255
+            return p
+        }
+        func options(_ packet: [UInt8]) -> [UInt8: [UInt8]] {
+            var found: [UInt8: [UInt8]] = [:]
+            var i = 240
+            while i < packet.count {
+                let code = packet[i]; i += 1
+                if code == 0 { continue }
+                if code == 255 { break }
+                let length = Int(packet[i]); i += 1
+                found[code] = Array(packet[i..<(i + length)])
+                i += length
+            }
+            return found
+        }
+        let discoverData = request(type: 1)
+        guard let discover = DHCP.parse(discoverData) else { fatalError("discover did not parse") }
+        precondition(discover.type == 1 && discover.vendor == "udhcpc 1.20.2" && discover.mac == "c83dfc032e2a")
+        precondition(DHCP.parse([UInt8](repeating: 0, count: 240)) == nil)
+        precondition(DHCP.parse(request(type: 2)) == nil)
+        let macRequest = DHCP.parse(request(type: 1, vendor: "Mac OS X",
+                                            mac: [0xf4, 0x4d, 0xad, 0x05, 0xba, 0xd0]))
+        precondition(LeaseServer.accepts(discover, known: false))
+        precondition(macRequest != nil && !LeaseServer.accepts(macRequest!, known: false))
+        precondition(LeaseServer.accepts(macRequest!, known: true))
+        let plainRenewal = LeaseRequest(xid: [1, 2, 3, 4], flags: [0, 0], ciaddr: [169, 254, 43, 150],
+                                        chaddr: discover.chaddr, type: 3, vendor: "Mac OS X")
+        precondition(!LeaseServer.accepts(plainRenewal, known: false))
+        precondition(LeaseServer.accepts(plainRenewal, known: false, leaseMatches: true))
+        let offered = DHCP.offeredAddress(server: link.address)
+        precondition(offered == [169, 254, 43, 150] && DHCP.offeredAddress(server: offered) == [169, 254, 43, 151])
+        let offer = DHCP.reply(to: discover, type: 2, server: link.address, offered: offered,
+                               mask: link.netmask, broadcast: link.broadcast)
+        precondition(offer.count == 300 && offer[0] == 2 && Array(offer[4..<8]) == Array(discoverData[4..<8]))
+        precondition(Array(offer[16..<20]) == offered && Array(offer[20..<24]) == link.address)
+        precondition(DHCP.parse(offer) == nil)
+        let offeredOptions = options(offer)
+        precondition(offeredOptions[53] == [2] && offeredOptions[54] == link.address &&
+                     offeredOptions[1] == link.netmask && offeredOptions[51] == [0, 0, 0x0e, 0x10] &&
+                     offeredOptions[3] == link.address && offeredOptions[28] == link.broadcast)
+        let requestData = request(type: 3)
+        guard let renew = DHCP.parse(requestData) else { fatalError("request did not parse") }
+        let ack = DHCP.reply(to: renew, type: 5, server: link.address, offered: offered,
+                             mask: link.netmask, broadcast: link.broadcast)
+        precondition(options(ack)[53] == [5] && Array(ack[16..<20]) == offered)
+        print("PASS — direct-link lease eligibility, SP-16 DHCP offer and acknowledgement")
+    }
+
     // Check the driver advice and run the real removal script, through the
     // same AppleScript the app uses, on a throwaway folder. No password, no
     // change to the installed driver.
@@ -250,6 +325,28 @@ import AppKit
         b.choose(transport: .driftnet)
         precondition(b.route.legacy && b.matchingSamplers == [unit] && b.route.unit == nil)
         print("PASS — VBAN selection, matching peers, stream names and return to native routing")
+        let found = Sampler(id: "0000000000000000", ip: "169.254.43.150", port: 52167)
+        let second = Sampler(id: "1111111111111111", ip: "169.254.43.151", port: 52167)
+        b.route = Route()
+        b.devices = Device.table(devices, driverName: "DriftNet SP-16", defaultName: "Test speakers")
+        b.route.mode = .preview
+        b.chooseDevice()
+        b.samplers = [found]
+        b.autoSelectIfPossible()
+        precondition(b.route.unit == found && !b.running)
+        b.route.unit = nil
+        b.samplers = [found, second]
+        b.autoSelectIfPossible()
+        precondition(b.route.unit == nil)
+        b.samplers = [found]
+        b.route.input = .manual
+        b.autoSelectIfPossible()
+        precondition(b.route.unit == nil)
+        b.route.input = .auto
+        b.samplers = []
+        b.route = Route()
+        b.devices = []
+        print("PASS — automatic SP-16 selection with one unit; no guess with several or a manual route")
         b.route = Route()
         b.devices = []
         b.samplers = []
@@ -259,6 +356,7 @@ import AppKit
     @MainActor static func main() async throws {
         _ = NSApplication.shared
         checkDisplay()
+        checkLease()
         var flow = FlowActivity(start: 0)
         flow.record(Meter(left: 1, right: 1), after: Meter(), at: 0)
         flow.record(Meter(left: 1, right: 2), after: Meter(left: 1, right: 1), at: 1)
@@ -469,6 +567,7 @@ import AppKit
         print("PASS — the greeting word for current and earlier SP-16 releases, settings carried over once")
         print("PASS — the driver found by its ID among similar names, exact output and format selection")
         // --older-word: the SP-16 of an earlier release, which knows only the older word.
+        b.route.mode = .silent
         let vban = CommandLine.arguments.contains("--vban")
         if vban { b.choose(transport: .vban) }
         let olderWord = CommandLine.arguments.contains("--older-word")
@@ -488,11 +587,6 @@ import AppKit
             sender.send(alternateWord + " SP16 " + unit.id, to: mac)
             advertised.insert(Sampler(id: unit.id, ip: unit.ip, port: unit.port, vban: !vban))
         }
-        b.refresh()
-        for _ in 0..<100 where b.scanning { try await Task.sleep(nanoseconds: 50_000_000) }
-        guard !b.devices.isEmpty else { fatalError("No outputs \(b.message)") }
-        print("Devices", b.devices.map { $0.label })
-        if b.eligible.isEmpty { precondition(!b.canStart) }
         let requested = CommandLine.arguments.dropFirst().first(where: { !$0.hasPrefix("--") }) ?? "adaptive"
         let reserve = requested == "adaptive" ? Route.adaptiveReserve : Int(requested) ?? 0
         guard reserve == Route.adaptiveReserve || (b.route.minimumReserve...100).contains(reserve) else { exit(1) }
@@ -507,15 +601,22 @@ import AppKit
             b.route.learned = reserve
         }
         precondition(b.route.startReserve == (reserve == Route.adaptiveReserve ? b.route.adaptiveStart : reserve))
-        b.route.mode = .silent
+        b.refresh()
+        for _ in 0..<100 where b.scanning { try await Task.sleep(nanoseconds: 50_000_000) }
+        guard !b.devices.isEmpty else { fatalError("No outputs \(b.message)") }
+        print("Devices", b.devices.map { $0.label })
+        if b.eligible.isEmpty { precondition(!b.canStart) }
         b.chooseDevice()
         b.interfaces = [Endpoint(name: "Loopback", address: "127.0.0.1")]
         b.route.ip = "127.0.0.1"
-        for _ in 0..<60 where Set(b.samplers) != advertised { try await Task.sleep(nanoseconds: 50_000_000) }
+        for _ in 0..<160 where !(Set(b.samplers) == advertised && b.route.unit == unit && b.running) {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        // One compatible SP-16 on the link is selected and started without
+        // a click; its SELECT challenge follows as soon as the receiver runs.
         precondition(Set(b.samplers) == advertised && b.matchingSamplers == [unit] &&
-                     !b.canStart && sender.read() == nil)
-        b.select(unit)
-        precondition(b.running && b.route.arguments(devices: b.devices)!.contains("--source"))
+                     b.route.unit == unit && b.running &&
+                     b.route.arguments(devices: b.devices)!.contains("--source"))
         defer { b.stop() }
         for _ in 0..<100 where b.meter.quantum == 0 && b.running { try await Task.sleep(nanoseconds: 50_000_000) }
         guard b.running && b.meter.quantum > 0 else { fatalError("No callback \(b.message)") }
