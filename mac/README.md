@@ -24,9 +24,10 @@ feed one Mac in Auto mode.
   a build with [this DriftOS sender update](https://github.com/hdslave/DriftOS/commit/ab227e72eabbb120ebecfcf69e00a1b7faa650ac).
 - Use one trusted wired LAN with both devices on the same IPv4 subnet.
   A router with DHCP is the simplest starting point. A direct Mac-to-SP-16
-  cable also works: while the Mac's Ethernet port has a link-local
-  (169.254.x.x) address and no DHCP server answers, DriftNet offers the
-  SP-16 a temporary address on that link. Use a USB Ethernet
+  cable also works: leave the Mac's Ethernet service on **Using DHCP** so
+  macOS assigns its link-local (169.254.x.x) address when no router answers.
+  While the Mac port has that address, DriftNet offers the SP-16 a
+  temporary address on the link. Use a USB Ethernet
   adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery. If the
   Mac is on the same network by both Ethernet and Wi-Fi, turn Wi-Fi off: the
   audio could otherwise arrive over it.
@@ -245,10 +246,10 @@ See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/10
 
 | Symptom | What to check |
 | --- | --- |
-| No SP-16 appears | Check **AUTO**, both Ethernet links, and **System Settings → Privacy & Security → Local Network → DriftNet** where available. See [Apple’s local network guide](https://support.apple.com/guide/mac-help/mchla4f49138/mac). Allow UDP 52167 for discovery and control, and UDP 5004, 5006, 5008, 5010 and 5012 for audio. Guest networks, separate VLANs and client isolation can block broadcasts. On a direct cable, DriftNet’s temporary DHCP offer needs the Mac port to show a 169.254.x.x address; keep DriftNet open for a few seconds after plugging in. |
+| No SP-16 appears | Check **AUTO**, both Ethernet links, and **System Settings → Privacy & Security → Local Network → DriftNet** where available. See [Apple’s local network guide](https://support.apple.com/guide/mac-help/mchla4f49138/mac). Allow UDP 52167 for discovery and control, and UDP 5004, 5006, 5008, 5010 and 5012 for audio. Guest networks, separate VLANs and client isolation can block broadcasts. On a direct cable, leave the Mac Ethernet service on **Using DHCP** and keep DriftNet open a few seconds after plugging in; the Mac port must show a 169.254.x.x address so DriftNet can answer the SP-16's DHCP request. |
 | Web Display won’t open | Check **WEB DISPLAY** is on and enter the current **BROWSER ADDRESS**. Check TCP 8080 on the trusted LAN. **WAITING FOR ETHERNET** means the sampler needs an IPv4 address. If the setting is absent, update DriftOS. |
 | Browser cannot connect | Disconnect the previous tab or close other tabs using Web Display. The page reconnects by itself. If the IP changed, open Web Display again. |
-| **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a direct Mac-to-SP-16 cable with no router, leave DriftNet open: it offers the SP-16 a temporary 169.254.x.x address while the Mac port has a link-local address. On a router network, check that the router's DHCP is working and both devices are on the same subnet. |
+| **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a direct Mac-to-SP-16 cable with no router, leave the Mac Ethernet service on **Using DHCP** and keep DriftNet open: it offers the SP-16 a temporary 169.254.x.x address while the Mac port has a link-local address. On a router network, check that the router's DHCP is working and both devices are on the same subnet. |
 | **DriftNet SP-16** missing | Click **Audio driver** in DriftNet and follow its advice, then click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
 | The DAW rejects 48 kHz or disables the input | If you’re on a version before **0.3.6**, install the latest DriftNet and restart the Mac to load the updated driver. Set the DAW and monitoring device to **48 kHz**, then reselect **DriftNet SP-16** as input. If you use an aggregate, check its devices in Audio MIDI Setup and reselect it in the DAW. |
 | Meters in DriftNet only | Confirm the DAW input, sample rate, permission and record arming. Check the input numbers: track 1 is on 1–2, track 2 on 3–4. Stop **Silent test** or **Stereo preview** and select **DAW** before recording. |

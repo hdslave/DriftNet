@@ -49,8 +49,9 @@ because the display and controls use plain HTTP. See the
    [DriftOS](https://github.com/hdslave/DriftOS) build with DriftNet Auto
    support. **UTILITY → AUDIO → NETWORK AUDIO** defaults to **AUTO**. The
    SP-16 advertises itself without sending audio. On a direct cable with no
-   router, DriftNet answers the SP-16's DHCP request with a temporary
-   169.254.x.x address while the Mac port has a link-local address.
+   router, leave the Mac's Ethernet service on **Using DHCP** so macOS
+   assigns a 169.254.x.x address; DriftNet answers the SP-16's DHCP request
+   with a temporary address.
 3. In DriftNet, leave **DriftNet** selected under **SP-16 Input**. DriftNet
    finds the SP-16 under **Auto** and connects itself. The app opens
    **DriftNet SP-16** and starts the stream. Check the meters. Use
