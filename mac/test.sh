@@ -13,6 +13,7 @@ fi
 cd "$(dirname "$0")/.."
 # UserDefaults suites leave empty plist files even after removePersistentDomain.
 cleanup() {
+  sleep 1 # let cfprefsd finish writing its empty files, then remove them
   rm -f "$HOME"/Library/Preferences/DriftNetTest-*.plist \
         "$HOME"/Library/Preferences/SpanteTest-*.plist \
         "$HOME"/Library/Preferences/DriftNetLink-*.plist
