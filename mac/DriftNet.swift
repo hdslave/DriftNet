@@ -136,7 +136,7 @@ struct Content: View {
     private var inputHint: String {
         if bridge.running { return bridge.receiving ? "Receiving via Ethernet   ·   Auto" : "Connecting to SP-16…" }
         if bridge.matchingSamplers.isEmpty {
-            return bridge.route.vban ? "DriftOS VBAN Auto, or Mac IP for Emberline." : "Use the same LAN and set DriftOS to AUTO."
+            return bridge.route.vban ? "DriftOS VBAN Auto, or Mac IP for Emberline." : "Plug in one Ethernet cable and keep DriftOS on AUTO."
         }
         if bridge.route.unit == nil {
             return bridge.matchingSamplers.count > 1 ? "Select your SP-16." : "Connecting to the SP-16…"
@@ -369,7 +369,7 @@ struct Content: View {
                     case (_, true):
                         Text("DriftOS 0.0.6-alpha: inputs 1–16 carry the tracks. Stereo buses need a newer DriftOS build.")
                     case (.stereo, false):
-                        Text("DAW channels: track 1 on 1–2, track 2 on 3–4 … track 16 on 31–32. 33–34 Master, 35–36 FX return, 37–38 Headphones, 39–40 the SP-16's INPUT (dry).")
+                        Text("DAW channels: track 1 on 1–2, track 2 on 3–4 … track 16 on 31–32. 33–34 Master, 35–36 FX return, 37–38 Headphones, 39–40 Ext Input.")
                     case (.buses, false):
                         Text("Inputs 1–16 · Mono tracks   17–22 · Stereo buses. Install the 40-channel driver for stereo tracks.")
                     case (.tracks, false):
@@ -484,7 +484,7 @@ struct RoutingGuide: View {
                     Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. DriftNet finds the SP-16 and connects automatically under **Auto**; if several appear, choose yours. If routing doesn’t start, click **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")
-                    Text("5. Add four stereo tracks for **33–34 Master**, **35–36 FX return**, **37–38 Headphones** and **39–40 Input**. Input is the SP-16's dry INPUT L/R before any effect. Monitor one mix at a time to avoid doubling the sound.")
+                    Text("5. Add four stereo tracks for **33–34 Master**, **35–36 FX return**, **37–38 Headphones** and **39–40 Ext Input**. Ext Input is the SP-16's dry INPUT L/R before any effect. Monitor one mix at a time to avoid doubling the sound.")
                     Text("**VBAN / Emberline** uses UDP 6980. Choose **Mac IP**, leave the name blank and start on **All interfaces**. Select **DriftNet** in Emberline **SEND TO** or use this Mac’s wired IP. OUTPUTS uses the first eight channels. For another VBAN source, enter its exact stream name. VBAN has no packet repair. Start with **Adaptive** at **10 ms**.")
                     Text("With native DriftNet, **Stereo Tracks** and **Stereo Buses** default to **Auto**. Choose **On** for Mac IP or multicast. With **Stereo Tracks** off or on an older DriftOS build, each pair carries the mono track on both sides and inputs 39–40 stay silent. **Network Master** defaults to **Post DSI**. Choose **Pre DSI** to record the signal entering the master filter. This setting affects only inputs 33–34.")
                     Text("An older 22-channel driver keeps the previous layout: mono tracks on inputs 1–16 and the buses on 17–22. If it stays after an update, restart the Mac.")
@@ -501,7 +501,7 @@ struct RoutingGuide: View {
 
                     Text("Listen without a DAW").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Choose **Stereo preview**, pick a stereo output and select your SP-16. Lower the volume and click **Start preview**. Click **Stop** before choosing a different track, stereo bus or mode. Use **Silent test** to check the stream without sound.")
+                    Text("Choose **Stereo preview**, pick a stereo output and click **Start preview**; choose your SP-16 under **Auto** if several appear. Lower the volume first. Click **Stop** before choosing a different track, stereo bus or mode. Use **Silent test** to check the stream without sound.")
 
                     Text("Open the sampler screen").font(.headline)
                         .accessibilityAddTraits(.isHeader)

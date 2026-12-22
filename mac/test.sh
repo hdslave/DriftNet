@@ -11,6 +11,13 @@ if [ -r "$job_hook" ]; then
     fi
 fi
 cd "$(dirname "$0")/.."
+# UserDefaults suites leave empty plist files even after removePersistentDomain.
+cleanup() {
+  rm -f "$HOME"/Library/Preferences/DriftNetTest-*.plist \
+        "$HOME"/Library/Preferences/SpanteTest-*.plist \
+        "$HOME"/Library/Preferences/DriftNetLink-*.plist
+}
+trap cleanup EXIT
 make -C protocol/tx
 swiftc -g -swift-version 5 -target "$(uname -m)-apple-macos14.0" -D SMOKE -parse-as-library \
   mac/Discovery.swift mac/Lease.swift mac/Bridge.swift mac/WebDisplay.swift mac/Driver.swift mac/DriftNet.swift mac/Smoke.swift -o out/DriftNet-smoke
