@@ -71,7 +71,7 @@ because the display and controls use plain HTTP. See the
 | 37–38 | Headphone mix |
 | 39–40 | Dry input: the SP-16's INPUT L/R before any effect, not affected by mute |
 
-CoreAudio channel names published to DAWs: `Track 1 L`/`R` through `Track 16 L`/`R`, then `Master L`/`R`, `FX Return L`/`R`, `Phones L`/`R` and `Input L`/`R`. Some DAWs show only channel numbers.
+CoreAudio channel names published to DAWs: `Track 1 L`/`R` through `Track 16 L`/`R`, then `Master L`/`R`, `FX Return L`/`R`, `Phones L`/`R` and `Ext Input L`/`R`. Some DAWs show only channel numbers.
 
 Monitor one mix at a time to avoid doubling. In **Utility → Audio → Network Audio**,
 leave **Stereo Tracks** and **Stereo Buses** on **Auto** for discovery or

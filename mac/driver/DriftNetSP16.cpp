@@ -116,7 +116,7 @@ CFStringRef channelName(UInt32 channel) {
         CFSTR("Track 13 L"), CFSTR("Track 13 R"), CFSTR("Track 14 L"), CFSTR("Track 14 R"),
         CFSTR("Track 15 L"), CFSTR("Track 15 R"), CFSTR("Track 16 L"), CFSTR("Track 16 R"),
         CFSTR("Master L"), CFSTR("Master R"), CFSTR("FX Return L"), CFSTR("FX Return R"),
-        CFSTR("Phones L"), CFSTR("Phones R"), CFSTR("Input L"), CFSTR("Input R"),
+        CFSTR("Phones L"), CFSTR("Phones R"), CFSTR("Ext Input L"), CFSTR("Ext Input R"),
     };
     return channel >= 1 && channel <= channels ? names[channel - 1] : nullptr;
 }

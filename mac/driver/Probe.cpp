@@ -76,7 +76,7 @@ int main(int argc, char** argv) {
         assert(n == sizeof(got) && got && CFEqual(got, want));
         CFRelease(got);
     };
-    static const char* const groups[] = {"Master", "FX Return", "Phones", "Input"};
+    static const char* const groups[] = {"Master", "FX Return", "Phones", "Ext Input"};
     for (UInt32 c = 1; c <= channels; ++c) {
         char text[32] {};
         if (c <= 32)

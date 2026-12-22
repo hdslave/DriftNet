@@ -121,7 +121,7 @@ sides. Turn the toggle off for a newer build.
 Add one stereo track per pair and assign the lower input to the left side.
 The driver also publishes channel names to CoreAudio (`Track 1 L`, `Track 1 R`
 through `Track 16 L`, `Track 16 R`, then `Master L`/`R`, `FX Return L`/`R`,
-`Phones L`/`R` and `Input L`/`R`); applications that read channel names show
+`Phones L`/`R` and `Ext Input L`/`R`); applications that read channel names show
 them, while some DAWs list channel numbers only.
 Check the input numbers again if you use an aggregate. Monitor one mix at
 a time. The master can already include the send return. Global mute applies
@@ -402,7 +402,7 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
   Cargo metadata.
 - The driver publishes per-channel CoreAudio names (`Track 1 L`/`R` through
   `Track 16 L`/`R`, `Master L`/`R`, `FX Return L`/`R`, `Phones L`/`R` and
-  `Input L`/`R`) on the device channel elements in both scopes. The driver
+  `Ext Input L`/`R`) on the device channel elements in both scopes. The driver
   probe checks all 40 names, rejects element 0 and elements past 40.
 - Opening Web Display from DriftNet connects the browser page straight away
   with DriftOS builds that no longer ask for the eight-digit code. Older
