@@ -22,9 +22,9 @@ interoperability still need verification.
 
 ## Listen on Mac speakers or headphones
 
-With both devices on the same trusted network, choose **Stereo preview**
-before the SP-16 connects. Check the two-channel output, start
-with low volume and click **Start preview**. **Listen** lets you check the
+With both devices on the same trusted network, click **Stop** if DriftNet
+is already routing, choose **Stereo preview**, check the two-channel output,
+start with low volume and click **Start preview**. **Listen** lets you check the
 track mix or one track, or **Master**, **FX return**, **Phones** or
 **Input**, the SP-16's dry input. All play in stereo. Click **Stop** before
 changing tracks or switching to DAW routing.

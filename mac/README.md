@@ -77,8 +77,8 @@ feed one Mac in Auto mode.
 You can listen without a DAW or the virtual audio device.
 
 1. Connect both devices to the same trusted network. Set **SEND 16 TRACKS**
-   to **AUTO** on the SP-16. In DriftNet, choose **Stereo preview** before
-   selecting the sampler.
+   to **AUTO** on the SP-16. If DriftNet is already routing in DAW mode,
+   click **Stop**, then choose **Stereo preview**.
 2. Check the two-channel output. DriftNet remembers your last preview
    output and otherwise offers the Mac's default stereo output when available.
    Choose your MacBook speakers or headphones. Click **Refresh devices**
