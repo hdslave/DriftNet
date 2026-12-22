@@ -32,10 +32,12 @@ changing tracks or switching to DAW routing.
 ## Open the SP-16 display
 
 In DriftOS, turn on **UTILITY → DISPLAY → WEB DISPLAY**. Click **Web Display**
-in DriftNet and enter the eight-digit code in your browser. You can open
+in DriftNet and the browser opens the live screen straight away. You can open
 the display while audio is running or on its own. If asked, choose the
-sampler or enter its **BROWSER ADDRESS**. Use a trusted LAN because the
-display and controls use plain HTTP. See the [display guide](mac/README.md#open-web-display).
+sampler or enter its **BROWSER ADDRESS**. An older DriftOS build still asks
+for its eight-digit code in the browser; enter it there. Use a trusted LAN
+because the display and controls use plain HTTP. See the
+[display guide](mac/README.md#open-web-display).
 
 ## Record in a Mac DAW
 

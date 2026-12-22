@@ -29,9 +29,11 @@ import AppKit
             precondition(WebDisplay.url(for: invalid) == nil)
         }
         let title = "<title>DriftOS · Web Display</title>"
-        precondition(!WebDisplay.isPairingPage(Data(title.utf8)))
-        precondition(WebDisplay.isPairingPage(Data((title + " X-Drift-Client X-Drift-Code").utf8)))
-        print("PASS — display selection, fixed IPv4 endpoint and pairing page detection")
+        precondition(!WebDisplay.isDisplayPage(Data(title.utf8)))
+        precondition(WebDisplay.isDisplayPage(Data((title + " X-Drift-Client <canvas").utf8)))
+        precondition(WebDisplay.isDisplayPage(Data((title + " X-Drift-Client X-Drift-Code <canvas").utf8)))
+        precondition(!WebDisplay.isDisplayPage(Data((title + " X-Drift-Client").utf8)))
+        print("PASS — display selection, fixed IPv4 endpoint and display page detection")
     }
 
     // Direct-link DHCP: DriftNet answers the SP-16's udhcpc so a cable-only

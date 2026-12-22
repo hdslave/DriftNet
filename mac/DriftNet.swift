@@ -505,7 +505,7 @@ struct RoutingGuide: View {
 
                     Text("Open the sampler screen").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Turn on Utility → Display → **Web Display** in DriftOS. Click **Web Display** in DriftNet and enter the eight-digit code in your browser.")
+                    Text("Turn on Utility → Display → **Web Display** in DriftOS. Click **Web Display** in DriftNet; the browser opens the live screen straight away.")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 12)

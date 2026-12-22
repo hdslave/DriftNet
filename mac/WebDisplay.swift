@@ -3,8 +3,8 @@ import AppKit
 import Darwin
 import SwiftUI
 
-// The sampler serves the viewer. Only check its public pairing page on demand.
-// The browser owns the code, display session and touch events.
+// The sampler serves the viewer. Only check its public display page on demand.
+// The browser owns the display session and touch events.
 enum WebDisplay {
     static func target(for route: Route, samplers: [Sampler]) -> Sampler? {
         guard route.input == .auto else { return nil }
@@ -22,10 +22,12 @@ enum WebDisplay {
         return URL(string: "http://\(ip):8080/")
     }
 
-    static func isPairingPage(_ data: Data) -> Bool {
+    // Old pages with the code form and current pages that connect automatically
+    // both carry these markers.
+    static func isDisplayPage(_ data: Data) -> Bool {
         let page = String(decoding: data, as: UTF8.self)
         return page.contains("<title>DriftOS · Web Display</title>") &&
-            page.contains("X-Drift-Code") && page.contains("X-Drift-Client")
+            page.contains("X-Drift-Client") && page.contains("<canvas")
     }
 
     private final class DirectOnly: NSObject, URLSessionTaskDelegate {
@@ -63,7 +65,7 @@ enum WebDisplay {
             guard body.count < limit else { throw Failure.unexpectedPage }
             body.append(byte)
         }
-        guard isPairingPage(body) else { throw Failure.unexpectedPage }
+        guard isDisplayPage(body) else { throw Failure.unexpectedPage }
     }
 
     @MainActor static func launch(_ url: URL, open: (URL) -> Bool = { NSWorkspace.shared.open($0) }) async throws {
@@ -93,7 +95,7 @@ struct WebDisplayButton: View {
                 guard !Task.isCancelled else { return }
                 switch error {
                 case WebDisplay.Failure.unexpectedPage:
-                    failure = "This address didn’t return the DriftOS pairing page. Check the address on the sampler."
+                    failure = "This address didn’t return the DriftOS Web Display page. Check the address on the sampler."
                 case WebDisplay.Failure.browser:
                     failure = "Web Display is ready. Open \(url.absoluteString) in your browser."
                 default:
@@ -117,14 +119,14 @@ struct WebDisplayButton: View {
             Label(check == nil ? "Web Display" : "Checking…", systemImage: "display")
         }
         .disabled(check != nil)
-        .help("Check the DriftOS Web Display and open its pairing page in your browser.")
+        .help("Check the DriftOS Web Display and open its page in your browser.")
         .onChange(of: target) { check?.cancel() }
         .onChange(of: showingSetup) { if !showingSetup { check?.cancel() } }
         .onDisappear { check?.cancel() }
         .popover(isPresented: $showingSetup) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("DriftOS Web Display").font(.headline)
-                Text("Turn on UTILITY → DISPLAY → WEB DISPLAY on your SP-16. Enter the eight-digit code in your browser.")
+                Text("Turn on UTILITY → DISPLAY → WEB DISPLAY on your SP-16. The browser opens the live screen straight away.")
                 if !samplers.isEmpty {
                     Menu("Choose a discovered SP-16") {
                         ForEach(samplers, id: \.self) { unit in

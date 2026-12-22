@@ -36,8 +36,8 @@ feed one Mac in Auto mode.
 
 ## Install once
 
-1. Download **DriftNet-0.6.1-macOS-arm64.pkg** and **SHA256SUMS.txt**
-   from the [DriftNet 0.6.1 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.1).
+1. Download **DriftNet-0.6.2-macOS-arm64.pkg** and **SHA256SUMS.txt**
+   from the [DriftNet 0.6.2 release](https://github.com/hdslave/DriftNet/releases/tag/v0.6.2).
    You can also [build the installer](https://github.com/hdslave/DriftNet#build-the-mac-package).
 2. For a downloaded package, compare its checksum with the entry in
    **SHA256SUMS.txt**. For example, if your files are in Downloads, run
@@ -46,7 +46,7 @@ feed one Mac in Auto mode.
 
    ```sh
    cd ~/Downloads
-   shasum -a 256 DriftNet-0.6.1-macOS-arm64.pkg
+   shasum -a 256 DriftNet-0.6.2-macOS-arm64.pkg
    ```
 
 3. Save your work and quit your DAW and other audio apps. If you are
@@ -162,22 +162,25 @@ This control leaves local playback and the filter assignment unchanged.
 ## Open Web Display
 
 Use a [DriftOS build with Web Display](https://github.com/hdslave/DriftOS#live-web-display-over-ethernet).
-This feature is independent of audio routing. The code, display and controls
-travel over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the internet.
+This feature is independent of audio routing. The display and controls travel
+over plain HTTP. Use a trusted LAN and keep TCP port 8080 off the internet.
+Anyone on that network can open the address while Web Display is on.
 
 1. On the SP-16 open **UTILITY → DISPLAY → WEB DISPLAY** and press the selector
-   to turn it on. Wait for **BROWSER ADDRESS** and an eight-digit code.
+   to turn it on. Wait for **BROWSER ADDRESS**.
 2. Click **Web Display** at the bottom of DriftNet. In Auto it checks the
    selected SP-16 or the only discovered sampler. If prompted, choose a unit
    or enter its IPv4 address or full **BROWSER ADDRESS**. Click **Check and open**.
    This also works when using Mac IP or Multicast. Leave audio running if desired.
-3. DriftNet checks the pairing page once and opens it in your default browser.
-   Enter the code there and click **Connect**. Click or drag on the screen,
+3. DriftNet checks the display page once and opens it in your default browser.
+   The page connects straight away. Click or drag on the screen,
    turn the selector with the scroll wheel or press it with a right-click.
    The sampler's own touch panel takes priority. Only one tab can control it.
+   An older DriftOS build still asks for its eight-digit code in the browser;
+   enter it there. DriftNet accepts both the older pairing page and the
+   automatic page.
 4. Click **Disconnect** in the browser when finished. Turn **WEB DISPLAY** off
-   on the sampler to stop serving it. It starts off at each boot and generates
-   a new code each time you enable it. DriftNet never saves the code.
+   on the sampler to stop serving it. It starts off at each boot.
 
 ## Connect and record
 
@@ -240,7 +243,7 @@ See [Apple’s Aggregate Device instructions](https://support.apple.com/en-us/10
 | --- | --- |
 | No SP-16 appears | Check **AUTO**, both Ethernet links, and **System Settings → Privacy & Security → Local Network → DriftNet** where available. See [Apple’s local network guide](https://support.apple.com/guide/mac-help/mchla4f49138/mac). Allow UDP 52167 for discovery and control, and UDP 5004, 5006, 5008, 5010 and 5012 for audio. Guest networks, separate VLANs and client isolation can block broadcasts. On a direct cable, DriftNet’s temporary DHCP offer needs the Mac port to show a 169.254.x.x address; keep DriftNet open for a few seconds after plugging in. |
 | Web Display won’t open | Check **WEB DISPLAY** is on and enter the current **BROWSER ADDRESS**. Check TCP 8080 on the trusted LAN. **WAITING FOR ETHERNET** means the sampler needs an IPv4 address. If the setting is absent, update DriftOS. |
-| Browser cannot pair | Disconnect the previous tab and use the current eight-digit code. If the IP changed, open Web Display again. |
+| Browser cannot connect | Disconnect the previous tab or close other tabs using Web Display. The page reconnects by itself. If the IP changed, open Web Display again. |
 | **WAITING FOR IP** | Check the DHCP server and cable. Auto tries the system address first. On a direct Mac-to-SP-16 cable with no router, leave DriftNet open: it offers the SP-16 a temporary 169.254.x.x address while the Mac port has a link-local address. On a router network, check that the router's DHCP is working and both devices are on the same subnet. |
 | **DriftNet SP-16** missing | Click **Audio driver** in DriftNet and follow its advice, then click **Refresh devices**. Verify the device in Audio MIDI Setup. Use **Silent test** with a stereo device to check network audio without playing it. This test cannot verify a DAW input. |
 | The DAW rejects 48 kHz or disables the input | If you’re on a version before **0.3.6**, install the latest DriftNet and restart the Mac to load the updated driver. Set the DAW and monitoring device to **48 kHz**, then reselect **DriftNet SP-16** as input. If you use an aggregate, check its devices in Audio MIDI Setup and reselect it in the DAW. |
@@ -390,16 +393,20 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
 
 ## Developer checks
 
-- DriftNet and its driver are version 0.6.1. The pinned protocol receiver
+- DriftNet and its driver are version 0.6.2. The pinned protocol receiver
   has its own version. The build checks the bundled helper against its
   Cargo metadata.
+- Opening Web Display from DriftNet connects the browser page straight away
+  with DriftOS builds that no longer ask for the eight-digit code. Older
+  DriftOS pages with the code field still work, and older DriftNet builds
+  still open the current page.
 - On a direct Mac-to-SP-16 cable, DriftNet answers the SP-16's DHCP request
   while the Mac port holds a link-local (169.254.x.x) address, then connects
   the sampler automatically under Auto. The smoke test checks the offer and
   acknowledgement packets and automatic selection; the live link, automatic
   selection and the responder were checked on the development Mac.
 - The display check requests only the root page on TCP 8080. It rejects
-  redirects and unexpected pages. It never attempts pairing or requests frames.
+  redirects and unexpected pages. It never requests frames or sends input.
 - `mac/build.sh` builds for the current Mac architecture, tests the actual
   driver bundle in a local host and runs a simulated receive-to-driver path.
   The driver test reselects 48 kHz before and during audio I/O and checks
