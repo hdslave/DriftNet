@@ -1,0 +1,70 @@
+name: package
+# One macOS version: build, test, then upgrade from earlier releases.
+on:
+  workflow_call:
+    inputs:
+      os:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+    env:
+      DRIFTNET_SMOKE_ATTEMPTS: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build, probe and package
+        run: mac/build.sh
+      # Shared virtual machines stall for tens of milliseconds. The long
+      # reserve checks function here; check timing on a real Mac.
+      - name: Silent loopback test
+        run: mac/test.sh 100
+      - name: An SP-16 of an earlier release, and lost packets rebuilt
+        run: |
+          mac/test.sh 100 --older-word
+          mac/test.sh 100 --loss
+      - name: VBAN discovery and Emberline stereo channel routing
+        run: mac/test.sh 100 --vban
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: DriftNet-${{ inputs.os }}
+          path: out/DriftNet-arm64.pkg
+  upgrade:
+    name: upgrade (${{ matrix.old }})
+    needs: package
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        old: ["0.3.8", "0.4.0", "0.5.0", "0.5.1"]
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/download-artifact@v4
+        with:
+          name: DriftNet-${{ inputs.os }}
+          path: out
+      - name: Install, upgrade, record, remove and reinstall
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD_VERSION: ${{ matrix.old }}
+        run: |
+          set -euo pipefail
+          pkg=out/DriftNet-arm64.pkg
+          pkgutil --expand-full "$pkg" out/expanded
+          payload=out/expanded/DriftNet-component.pkg/Payload
+          ditto "$payload/Applications/DriftNet.app" out/DriftNet.app
+          ditto "$payload/Library/Audio/Plug-Ins/HAL/DriftNet.driver" out/DriftNet.driver
+          gh release download "v$OLD_VERSION" --repo hdslave/DriftNet --pattern '*.pkg' --dir out/old
+          old_channels=40
+          if [[ $OLD_VERSION == 0.3.8 ]]; then old_channels=22; fi
+          mac/package/lifecycle.sh "$pkg" "out/old/DriftNet-$OLD_VERSION-macOS-arm64.pkg" "$old_channels"
