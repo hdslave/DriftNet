@@ -26,7 +26,7 @@ With both devices on the same trusted network, click **Stop** if DriftNet
 is already routing, choose **Stereo preview**, check the two-channel output,
 start with low volume and click **Start preview**. **Listen** lets you check the
 track mix or one track, or **Master**, **FX return**, **Phones** or
-**Input**, the SP-16's dry input. All play in stereo. Click **Stop** before
+**Ext Input**, the SP-16's dry input. All play in stereo. Click **Stop** before
 changing tracks or switching to DAW routing.
 
 ## Open the SP-16 display
@@ -34,8 +34,8 @@ changing tracks or switching to DAW routing.
 In DriftOS, turn on **UTILITY → DISPLAY → WEB DISPLAY**. Click **Web Display**
 in DriftNet and the browser opens the live screen straight away. You can open
 the display while audio is running or on its own. If asked, choose the
-sampler or enter its **BROWSER ADDRESS**. An older DriftOS build still asks
-for its eight-digit code in the browser; enter it there. Use a trusted LAN
+sampler or enter its **BROWSER ADDRESS**. DriftOS 0.0.7 and earlier ask for
+the eight-digit code shown on the sampler first; enter it in the browser. Use a trusted LAN
 because the display and controls use plain HTTP. See the
 [display guide](mac/README.md#open-web-display).
 
@@ -107,7 +107,7 @@ remain available for networks that block discovery broadcasts.
 
 ## Choose a network protocol
 
-With **Send 16 Tracks** on **Auto**, a DriftOS sender with automatic protocol
+With the sampler's network audio on **Auto**, a DriftOS sender with automatic protocol
 selection follows the Mac. Choose **DriftNet** or **VBAN / Emberline** under
 **SP-16 Input**; if several samplers appear, choose yours. On an earlier VBAN-capable DriftOS
 build, set the matching protocol under **Utility → Audio → Network Audio →

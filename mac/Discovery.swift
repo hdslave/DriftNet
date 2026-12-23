@@ -13,7 +13,12 @@ struct Sampler: Identifiable, Hashable {
 // Only control messages ever pass through here. Keep the socket on a
 // utility queue so a hidden window or a busy UI cannot starve renewals.
 final class ControlPort {
+#if SMOKE
+    // Lets the test run next to an open DriftNet.
+    static let service = ProcessInfo.processInfo.environment["DRIFTNET_SMOKE_PORT"].flatMap(UInt16.init) ?? 52167
+#else
     static let service: UInt16 = 52167
+#endif
     fileprivate let fd: Int32
     let port: UInt16
     private var buffer = [UInt8](repeating: 0, count: 96)
@@ -138,15 +143,19 @@ final class Discovery {
         }
     }
 
-    func end() {
+    // `lost`: its audio stopped by itself. Drop the unit from the list, so that
+    // its next announcement counts as a return however soon it comes.
+    func end(lost: Bool = false) {
         queue.sync {
-            if let peer = selected, let key {
-                socket.send(say("STOP " + key, to: peer), to: peer)
-                seen[peer] = ProcessInfo.processInfo.systemUptime
+            let now = ProcessInfo.processInfo.systemUptime
+            if let peer = selected {
+                if let key { socket.send(say("STOP " + key, to: peer), to: peer) }
+                if lost { seen[peer] = nil } else if key != nil { seen[peer] = now }
             }
             selected = nil
             key = nil
             scheduleTick()
+            if lost { tick(at: now) }
         }
     }
 

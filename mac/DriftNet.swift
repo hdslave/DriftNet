@@ -31,7 +31,7 @@ struct MeterRack: View, Equatable {
         Text(text).foregroundStyle(lit ? mint : muted).lineLimit(1).fixedSize()
     }
 
-    private static let buses = ["Master", "FX", "Phones", "Input"]
+    private static let buses = ["Master", "FX", "Phones", "Ext In"]
 
     // 16 stereo pairs, then the three stereo buses and the dry input. Inputs
     // 2t−1 and 2t carry track t. A gap between pairs keeps left and right together.
@@ -52,8 +52,8 @@ struct MeterRack: View, Equatable {
                 let first = 32 + pair * 2
                 VStack(spacing: 10) {
                     HStack(spacing: 2) {
-                        bar(first, label: "\(Self.buses[pair]) left, input \(first + 1)")
-                        bar(first + 1, label: "\(Self.buses[pair]) right, input \(first + 2)")
+                        bar(first, label: "\(StereoBus.allCases[pair].label) left, input \(first + 1)")
+                        bar(first + 1, label: "\(StereoBus.allCases[pair].label) right, input \(first + 2)")
                     }
                     label(Self.buses[pair], lit: max(values[first], values[first + 1]) > 0.0001)
                 }
@@ -139,7 +139,7 @@ struct Content: View {
             return bridge.route.vban ? "DriftOS VBAN Auto, or Mac IP for Emberline." : "Plug in one Ethernet cable and keep DriftOS on AUTO."
         }
         if bridge.route.unit == nil {
-            return bridge.matchingSamplers.count > 1 ? "Select your SP-16." : "Connecting to the SP-16…"
+            return bridge.scanning ? "Connecting to the SP-16…" : "Select your SP-16."
         }
         return bridge.route.device.isEmpty ? "Choose an output device." : "SP-16 selected. Click \(startTitle)."
     }
@@ -178,7 +178,7 @@ struct Content: View {
             Text(status).font(.system(size: 13, weight: .medium))
                 .padding(.trailing, 12)
             Button {
-                if bridge.running { bridge.stop() }
+                if bridge.running { bridge.stopByUser() }
                 else if bridge.route.requestedPeriod > 0 { confirmPeriod = true }
                 else { bridge.start() }
             } label: {
@@ -377,7 +377,7 @@ struct Content: View {
                     }
                 case .preview:
                     if bridge.route.previewBus == .input {
-                        Text("Input preview plays the SP-16's dry input. Use the stereo track layout and lower your volume before starting.")
+                        Text("Ext Input preview plays the SP-16's dry input. Use the stereo track layout and lower your volume before starting.")
                     } else if let bus = bridge.route.previewBus {
                         Text("\(bus.label) preview uses the stereo bus from DriftOS. Lower your volume before starting.")
                     } else if bridge.running {
@@ -480,8 +480,8 @@ struct RoutingGuide: View {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Record stereo tracks and buses").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("1. Connect the SP-16 and Mac to the same trusted wired network, or directly with one cable. On DriftOS, set Utility → Audio → Network Audio → **Send 16 Tracks** to **Auto**. Choose the protocol on the Mac. If **Protocol** is editable in Auto on the sampler, match the Mac there. Allow DriftNet local network access if asked.")
-                    Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. DriftNet finds the SP-16 and connects automatically under **Auto**; if several appear, choose yours. If routing doesn’t start, click **Start routing**.")
+                    Text("1. Connect the SP-16 and Mac to the same trusted wired network, or directly with one cable. On DriftOS, set Utility → Audio → Network Audio → **Connection** (**Send 16 Tracks** in DriftOS 0.0.7) to **Auto**. Choose the protocol on the Mac. If **Protocol** is editable in Auto on the sampler, match the Mac there. Allow DriftNet local network access if asked.")
+                    Text("2. In DriftNet, choose **DAW** and confirm **\(deviceName)** as the output. Start with **Adaptive** reserve and leave **Device** on **Current**. DriftNet finds the SP-16 and connects automatically under **Auto**; if several appear, choose yours. After a short interruption it reconnects by itself. After you click **Stop**, it waits for **Start routing**.")
                     Text("3. Set your DAW to **48 kHz**. With separate selectors, choose **\(deviceName)** for input and your speakers or audio interface for output. Allow audio input access if asked.")
                     Text("4. Add 16 stereo tracks. SP-16 track 1 is on channels **1–2**, track 2 on **3–4**, and so on to track 16 on **31–32**. Arm them, play the SP-16 and check that the matching DAW meters move.")
                     Text("5. Add four stereo tracks for **33–34 Master**, **35–36 FX return**, **37–38 Headphones** and **39–40 Ext Input**. Ext Input is the SP-16's dry INPUT L/R before any effect. Monitor one mix at a time to avoid doubling the sound.")
@@ -501,11 +501,11 @@ struct RoutingGuide: View {
 
                     Text("Listen without a DAW").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Choose **Stereo preview**, pick a stereo output and click **Start preview**; choose your SP-16 under **Auto** if several appear. Lower the volume first. Click **Stop** before choosing a different track, stereo bus or mode. Use **Silent test** to check the stream without sound.")
+                    Text("Click **Stop** if DriftNet is routing already. Choose **Stereo preview**, pick a stereo output, lower the volume and click **Start preview**; choose your SP-16 under **Auto** if several appear. Click **Stop** again before choosing a different track, stereo bus or mode. Use **Silent test** to check the stream without sound.")
 
                     Text("Open the sampler screen").font(.headline)
                         .accessibilityAddTraits(.isHeader)
-                    Text("Turn on Utility → Display → **Web Display** in DriftOS. Click **Web Display** in DriftNet; the browser opens the live screen straight away.")
+                    Text("Turn on Utility → Display → **Web Display** in DriftOS. Click **Web Display** in DriftNet to open the live screen in your browser. DriftOS 0.0.7 and earlier ask for the 8-digit code shown on the sampler first.")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.trailing, 12)

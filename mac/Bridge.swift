@@ -219,7 +219,7 @@ enum StereoBus: Int, CaseIterable {
         case .master: return "Master"
         case .fx: return "FX return"
         case .phones: return "Phones"
-        case .input: return "Input"
+        case .input: return "Ext Input"
         }
     }
     var argument: String {
@@ -385,6 +385,8 @@ struct FlowActivity {
         if let n = next.stereoPackets, n > (previous.stereoPackets ?? 0) { stereo = now }
     }
 
+    // Audio has arrived at some point.
+    var heard: Bool { max(lower, upper) > -.infinity }
     func expired(at now: TimeInterval) -> Bool { now - max(start, lower, upper) > 7 }
     func active(at now: TimeInterval) -> Bool { now - max(lower, upper) < 0.35 }
 
@@ -495,6 +497,12 @@ final class History {
     private var discovery: Discovery?
     private var lease: LeaseServer?
     private var requested = false
+    // The user clicked Stop: find the SP-16 again, but leave Start to them.
+    private(set) var stopped = false
+    // The SP-16 last in use, and the addresses of the others present when its
+    // audio ended. It is picked up again when it returns; the others stay the
+    // user's choice. A restart gives it a new ID, a new lease a new address.
+    private var last: (unit: Sampler, others: Set<String>)?
     private var activity: NSObjectProtocol?
     private var flowStart: TimeInterval = 0
     private var startReserve = 0
@@ -605,6 +613,7 @@ final class History {
 
     func choose(transport: AudioTransport) {
         guard !running, route.transport != transport else { return }
+        stopped = false // a new choice connects again
         route.unit = nil
         route.transport = transport
         route.restoreReserve(from: defaults)
@@ -617,20 +626,33 @@ final class History {
 
     func select(_ unit: Sampler) {
         guard !running, !scanning, route.input == .auto, matchingSamplers.contains(unit) else { return }
+        stopped = false
+        last = nil
+        take(unit)
+    }
+
+    private func take(_ unit: Sampler) {
         route.unit = unit
-        // One click for the bundled device. A physical device or a change
-        // to the shared buffer always needs an explicit Start.
+        if startsItself && !stopped { start() }
+    }
+
+    // One click for the bundled device. A physical device or a change to the
+    // shared buffer always needs an explicit Start.
+    private var startsItself: Bool {
         let bundled = devices.contains { $0.name == route.device && $0.isDriver }
-        if route.requestedPeriod == 0 && (route.mode == .silent || (route.mode == .daw && bundled)) { start() }
+        return route.requestedPeriod == 0 && (route.mode == .silent || (route.mode == .daw && bundled))
     }
 
     // With one compatible SP-16 on the link, connect without a click. A
     // manual route or a selected unit is left alone; several units still
-    // leave the choice to the user.
+    // leave the choice to the user, unless one of them was in use before.
     func autoSelectIfPossible() {
         guard !running, !scanning, route.input == .auto, route.unit == nil else { return }
         let matches = matchingSamplers
-        if matches.count == 1 { select(matches[0]) }
+        let fresh = matches.filter { last?.others.contains($0.ip) != true }
+        if let unit = matches.first(where: { $0.id == last?.unit.id || $0.ip == last?.unit.ip }) ?? (fresh.count == 1 ? fresh[0] : nil) {
+            take(unit)
+        }
     }
 
     func chooseDevice() {
@@ -724,6 +746,8 @@ final class History {
         let args = route.arguments(devices: devices)
 #endif
         guard let args else { return }
+        stopped = false
+        last = nil
         defaults.set(route.device, forKey: route.mode.rawValue)
         defaults.set(route.ip, forKey: "interface")
         defaults.set(route.reserve, forKey: route.reserveKey)
@@ -800,9 +824,14 @@ final class History {
                     discovery?.begin(unit, buses: route.requestsBuses(devices: devices),
                                      stereo: route.requestsStereo(devices: devices))
                 } else if requested && flow.expired(at: now) {
-                    stop()
+                    // Audio that worked and then stopped is a cable or a power
+                    // cycle: list the SP-16 again only once it announces itself.
+                    stop(lost: flow.heard)
                     route.unit = nil
-                    message = "No audio from the SP-16. Check Ethernet and local network access, then select it again."
+                    message = flow.heard
+                        ? "The SP-16's audio stopped. Check its power and Ethernet cable. "
+                            + (startsItself ? "DriftNet reconnects when it returns." : "Start again when it returns.")
+                        : "No audio from the SP-16. Check Ethernet and local network access, then select it again."
                     return
                 }
             }
@@ -814,7 +843,11 @@ final class History {
             }
             if missing != missingPort { missingPort = missing }
             let active = flow.active(at: now) && next.frames > 0
-            if receiving != active { receiving = active }
+            if receiving != active {
+                receiving = active
+                // Whoever appears from here on may be this SP-16 at a new address.
+                if active { last = nil } else { remember() }
+            }
             if route.mode == .daw, let ms = next.reserveMS, ms > startReserve, ms > route.learned { learn(ms) }
             history.record(next, at: now)
             meter = next
@@ -832,9 +865,20 @@ final class History {
         learn(route.learned - 1 > lower.startReserve ? route.learned - 1 : 0)
     }
 
-    func stop() {
-        if running { finish() }
-        if requested { discovery?.end(); requested = false }
+    func remember() {
+        guard last == nil, route.input == .auto, let unit = route.unit else { return }
+        last = (unit, Set(matchingSamplers.map(\.ip)).subtracting([unit.ip]))
+    }
+
+    // The Stop button. DriftNet stays stopped until Start or a new choice.
+    func stopByUser() {
+        stopped = true
+        stop()
+    }
+
+    func stop(lost: Bool = false) {
+        if running { finish(); remember() }
+        if requested { discovery?.end(lost: lost); requested = false }
         if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
         sequence += 1
         if let p = process, p.isRunning { p.terminate(); retiring = p }

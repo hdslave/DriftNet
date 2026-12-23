@@ -17,8 +17,8 @@ feed one Mac in Auto mode.
 - Use an **Apple silicon Mac with macOS 14 or newer** for the downloadable
   package. Check **Apple menu → About This Mac**. The package is arm64.
 - Use a [DriftOS build with DriftNet Auto](https://github.com/hdslave/DriftOS)
-  on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → SEND 16 TRACKS**.
-  If the row is absent, the sampler build lacks this feature. Installing
+  on the SP-16. Check for **UTILITY → AUDIO → NETWORK AUDIO → CONNECTION**.
+  DriftOS 0.0.7 calls this row **SEND 16 TRACKS** and 0.0.6-alpha **DriftNet 16 TRACKS**. If it is absent, the sampler build lacks this feature. Installing
   the Mac package does not change your sampler. Stock SP-16 software
   cannot send these streams. For recovery after long mixer stalls, use
   a build with [this DriftOS sender update](https://github.com/hdslave/DriftOS/commit/ab227e72eabbb120ebecfcf69e00a1b7faa650ac).
@@ -27,7 +27,8 @@ feed one Mac in Auto mode.
   cable also works: leave the Mac's Ethernet service on **Using DHCP** so
   macOS assigns its link-local (169.254.x.x) address when no router answers.
   While the Mac port has that address, DriftNet offers the SP-16 a
-  temporary address on the link. Use a USB Ethernet
+  temporary address on the link. Each SP-16 gets its own and keeps it.
+  DriftNet stays silent for other devices and on networks with a router. Use a USB Ethernet
   adapter if your Mac needs one. Wi-Fi can add jitter or filter discovery. If the
   Mac is on the same network by both Ethernet and Wi-Fi, turn Wi-Fi off: the
   audio could otherwise arrive over it.
@@ -77,7 +78,7 @@ feed one Mac in Auto mode.
 
 You can listen without a DAW or the virtual audio device.
 
-1. Connect both devices to the same trusted network. Set **SEND 16 TRACKS**
+1. Connect both devices to the same trusted network. Set **CONNECTION**
    to **AUTO** on the SP-16. If DriftNet is already routing in DAW mode,
    click **Stop**, then choose **Stereo preview**.
 2. Check the two-channel output. DriftNet remembers your last preview
@@ -91,7 +92,7 @@ You can listen without a DAW or the virtual audio device.
    loud peaks. A single track plays in stereo at its original level and can
    be louder. Without **STEREO TRACKS** on the sender, tracks play in mono
    on both sides. Choose **Master**, **FX return** or **Phones** to hear a
-   stereo bus. These choices require a sender with stereo buses. **Input**
+   stereo bus. These choices require a sender with stereo buses. **Ext Input**
    plays the SP-16's dry input and also needs **STEREO TRACKS**. With the
    **DriftOS 0.0.6-alpha** toggle on, the mix and tracks play in mono.
 4. Click **Stop** before changing tracks or outputs. For recording, switch
@@ -181,21 +182,24 @@ Anyone on that network can open the address while Web Display is on.
    The page connects straight away. Click or drag on the screen,
    turn the selector with the scroll wheel or press it with a right-click.
    The sampler's own touch panel takes priority. Only one tab can control it.
-   An older DriftOS build still asks for its eight-digit code in the browser;
-   enter it there. DriftNet accepts both the older pairing page and the
-   automatic page.
+   DriftOS 0.0.7 and earlier ask for the eight-digit code shown on the
+   sampler first; enter it in the browser. DriftNet opens both pages.
 4. Click **Disconnect** in the browser when finished. Turn **WEB DISPLAY** off
    on the sampler to stop serving it. It starts off at each boot.
 
 ## Connect and record
 
 1. Plug the SP-16 and Mac into the same router or switch, or directly with
-   one cable. On the sampler, leave **SEND 16 TRACKS** on **AUTO**.
+   one cable. On the sampler, leave **CONNECTION** (**SEND 16 TRACKS** in
+   DriftOS 0.0.7) on **AUTO**.
    **DESTINATION** should show **DISCOVERABLE** when ready. A unit with no
    usable IP address can take a few extra seconds while it requests one.
    On a direct cable with no router, DriftNet answers the SP-16's DHCP
    request with a temporary 169.254.x.x address while the Mac port holds a
    link-local address.
+   After moving the SP-16's cable between a router and the Mac, restart the
+   SP-16: it keeps its old address until that lease runs out, up to 10 minutes
+   for one from DriftNet and often a day for one from a router.
 2. Open **Applications → DriftNet**. Allow local network access if prompted.
    Keep **DAW**, **DriftNet SP-16**, **Adaptive** reserve and **Current**
    device buffer. Under **Auto**, DriftNet selects the only compatible
@@ -226,8 +230,10 @@ Anyone on that network can open the address while Web Display is on.
    inputs in the DAW if needed, then arm the tracks and leave DriftNet open.
 6. Solo one SP-16 track at a time and check the matching DAW meter. Play
    all 16 for a minute, make a short recording and check it before a take.
-   Click **Stop** in DriftNet when finished. After a reboot or address
-   change, DriftNet reconnects when the SP-16 announces itself again.
+   Click **Stop** in DriftNet when finished. If the SP-16 restarts, changes
+   address or loses its cable, DriftNet reconnects when the same unit
+   announces itself again. After **Stop** it
+   stays stopped until you start it or choose another protocol.
 
 ### One audio device selector
 
@@ -272,7 +278,7 @@ after use.
 ## VBAN / Emberline
 
 Connect the sampler and Mac by Ethernet. On DriftOS, leave **Utility →
-Audio → Network Audio → Send 16 Tracks** on **Auto**. On the Mac, choose
+Audio → Network Audio → Connection** on **Auto**. On the Mac, choose
 **VBAN / Emberline** under **SP-16 Input**; DriftNet connects the sampler
 automatically under **Auto** (if several appear, choose yours). A DriftOS
 sender with automatic protocol selection follows the Mac. If the sampler's
@@ -304,7 +310,7 @@ the [Emberline Bridge default](https://github.com/spember16/ember16-bridge/blob/
 The lowest fixed VBAN choice in the app is **4 ms**. Use **DriftNet**
 for automatic repair with a compatible sender.
 **DriftOS 0.0.6-alpha** compatibility applies only to native DriftNet. On
-older builds **Send 16 Tracks** was called **DriftNet 16 Tracks**.
+older builds **Connection** was called **Send 16 Tracks** or **DriftNet 16 Tracks**.
 
 ## Latency and recovery
 
@@ -411,9 +417,11 @@ aggregate you created for DriftNet SP-16 in Audio MIDI Setup if you no longer ne
   still open the current page.
 - On a direct Mac-to-SP-16 cable, DriftNet answers the SP-16's DHCP request
   while the Mac port holds a link-local (169.254.x.x) address, then connects
-  the sampler automatically under Auto. The smoke test checks the offer and
-  acknowledgement packets and automatic selection; the live link, automatic
-  selection and the responder were checked on the development Mac.
+  the sampler automatically under Auto. The smoke test checks one address per
+  SP-16, silence toward other devices and servers, and reconnection after a
+  dropout. BusyBox udhcpc, the client the SP-16 uses, took and renewed leases
+  from the same code in a container. Versions 0.6.1 to 0.6.5 looked for a
+  different client name and never answered it.
 - The display check requests only the root page on TCP 8080. It rejects
   redirects and unexpected pages. It never requests frames or sends input.
 - `mac/build.sh` builds for the current Mac architecture, tests the actual

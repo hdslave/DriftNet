@@ -126,7 +126,7 @@ struct WebDisplayButton: View {
         .popover(isPresented: $showingSetup) {
             VStack(alignment: .leading, spacing: 12) {
                 Text("DriftOS Web Display").font(.headline)
-                Text("Turn on UTILITY → DISPLAY → WEB DISPLAY on your SP-16. The browser opens the live screen straight away.")
+                Text("Turn on UTILITY → DISPLAY → WEB DISPLAY on your SP-16. The live screen opens in your browser. DriftOS 0.0.7 and earlier ask for the 8-digit code shown on the sampler first.")
                 if !samplers.isEmpty {
                     Menu("Choose a discovered SP-16") {
                         ForEach(samplers, id: \.self) { unit in

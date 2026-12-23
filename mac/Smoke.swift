@@ -45,13 +45,16 @@ import AppKit
         precondition(!LinkInterface.eligible(address: [192, 168, 12, 100], netmask: [255, 255, 255, 0], flags: up))
         precondition(!LinkInterface.eligible(address: [169, 254, 0, 0], netmask: [255, 255, 0, 0], flags: up))
         precondition(!LinkInterface.eligible(address: [169, 254, 255, 255], netmask: [255, 255, 0, 0], flags: up))
+        precondition(LinkInterface.wired("Ethernet") && LinkInterface.wired("Bridge") && !LinkInterface.wired("IEEE80211"))
         let link = LinkInterface(name: "en12", index: 1, address: [169, 254, 251, 11], netmask: [255, 255, 0, 0])
         precondition(link.broadcastString == "169.254.255.255")
-        func request(type: UInt8, vendor: String = "udhcpc 1.20.2",
-                     mac: [UInt8] = [0xc8, 0x3d, 0xfc, 0x03, 0x2e, 0x2a]) -> [UInt8] {
+        let first: [UInt8] = [0xc8, 0x3d, 0xfc, 0x03, 0x2e, 0x2a], second: [UInt8] = [0xc8, 0x3d, 0xfc, 0x03, 0x2e, 0x2b]
+        func request(type: UInt8, vendor: String = "udhcp 1.20.2", mac: [UInt8] = first, ciaddr: [UInt8] = [0, 0, 0, 0],
+                     requested: [UInt8]? = nil, server: [UInt8]? = nil) -> [UInt8] {
             var p = [UInt8](repeating: 0, count: 300)
             p[0] = 1; p[1] = 1; p[2] = 6
             p[4] = 0x12; p[5] = 0x34; p[6] = 0x56; p[7] = 0x78
+            p.replaceSubrange(12..<16, with: ciaddr)
             p.replaceSubrange(28..<34, with: mac)
             p[236] = 0x63; p[237] = 0x82; p[238] = 0x53; p[239] = 0x63
             var i = 240
@@ -61,6 +64,8 @@ import AppKit
                 i += 2 + value.count
             }
             option(53, [type])
+            if let requested { option(50, requested) }
+            if let server { option(54, server) }
             option(60, Array(vendor.utf8))
             p[i] = 255
             return p
@@ -80,35 +85,183 @@ import AppKit
         }
         let discoverData = request(type: 1)
         guard let discover = DHCP.parse(discoverData) else { fatalError("discover did not parse") }
-        precondition(discover.type == 1 && discover.vendor == "udhcpc 1.20.2" && discover.mac == "c83dfc032e2a")
+        precondition(discover.type == 1 && discover.vendor == "udhcp 1.20.2" && discover.mac == "c83dfc032e2a")
+        precondition(discover.requested == nil && discover.server == nil)
         precondition(DHCP.parse([UInt8](repeating: 0, count: 240)) == nil)
         precondition(DHCP.parse(request(type: 2)) == nil)
-        let macRequest = DHCP.parse(request(type: 1, vendor: "Mac OS X",
-                                            mac: [0xf4, 0x4d, 0xad, 0x05, 0xba, 0xd0]))
-        precondition(LeaseServer.accepts(discover, known: false))
-        precondition(macRequest != nil && !LeaseServer.accepts(macRequest!, known: false))
-        precondition(LeaseServer.accepts(macRequest!, known: true))
-        let plainRenewal = LeaseRequest(xid: [1, 2, 3, 4], flags: [0, 0], ciaddr: [169, 254, 43, 150],
-                                        chaddr: discover.chaddr, type: 3, vendor: "Mac OS X")
-        precondition(!LeaseServer.accepts(plainRenewal, known: false))
-        precondition(LeaseServer.accepts(plainRenewal, known: false, leaseMatches: true))
-        let offered = DHCP.offeredAddress(server: link.address)
-        precondition(offered == [169, 254, 43, 150] && DHCP.offeredAddress(server: offered) == [169, 254, 43, 151])
-        let offer = DHCP.reply(to: discover, type: 2, server: link.address, offered: offered,
-                               mask: link.netmask, broadcast: link.broadcast)
+        var book = LeaseBook()
+        func ask(_ packet: [UInt8], on port: LinkInterface? = nil) -> LeaseBook.Answer? {
+            book.answer(DHCP.parse(packet)!, on: port ?? link)
+        }
+        // Two SP-16s get two addresses, each always its own: when it asks
+        // again and after DriftNet is reopened.
+        guard case .offer(let one)? = ask(discoverData), case .offer(let two)? = ask(request(type: 1, mac: second)) else {
+            fatalError("no offer")
+        }
+        precondition(one != two && link.offers(one) && link.offers(two) && ask(discoverData) == .offer(one))
+        precondition(ask(request(type: 3, requested: one, server: link.address)) == .ack(one))
+        precondition(ask(request(type: 3, requested: two, server: link.address)) == .refuse)
+        precondition(ask(request(type: 3, ciaddr: one)) == .ack(one) && ask(request(type: 3, ciaddr: two)) == .refuse)
+        book = LeaseBook()
+        precondition(ask(request(type: 1, mac: second)) == .offer(two) && ask(discoverData) == .offer(one))
+        // Another device with the same DHCP client, and a Mac, stay unanswered.
+        let router: [UInt8] = [0x28, 0xcd, 0xc1, 0, 0, 1], apple: [UInt8] = [0xf4, 0x4d, 0xad, 0x05, 0xba, 0xd0]
+        precondition(ask(request(type: 1, vendor: "udhcp 1.36.1", mac: router)) == nil)
+        precondition(ask(request(type: 1, vendor: "Mac OS X", mac: apple)) == nil && book.leases.count == 2)
+        // A router's client is the router's: its offer taken, its address renewed.
+        let home: [UInt8] = [192, 168, 1, 50]
+        precondition(ask(request(type: 3, ciaddr: home)) == nil && ask(request(type: 3, requested: home)) == nil)
+        precondition(ask(request(type: 3, requested: home, server: [192, 168, 1, 1])) == nil && book.leases[discover.mac] == nil)
+        precondition(ask(request(type: 1, requested: home)) == .offer(one))
+        // An address DriftNet gave out before it was reopened stays in use, unless it is taken by now.
+        book = LeaseBook()
+        let before: [UInt8] = [169, 254, 43, 150]
+        precondition(ask(request(type: 3, ciaddr: before)) == .ack(before) && ask(discoverData) == .offer(before))
+        precondition(ask(request(type: 3, mac: second, ciaddr: before)) == .refuse)
+        precondition(ask(request(type: 1, mac: second, requested: before)) == .offer(two))
+        // Never this Mac's own address, and an end to the search on a small or full link.
+        book = LeaseBook()
+        let same = LinkInterface(name: "en12", index: 1, address: one, netmask: link.netmask)
+        guard case .offer(let next)? = ask(discoverData, on: same) else { fatalError("no offer") }
+        precondition(next != one && same.offers(next))
+        book = LeaseBook()
+        let pair = LinkInterface(name: "en12", index: 1, address: [169, 254, 5, 1], netmask: [255, 255, 255, 252])
+        precondition(ask(discoverData, on: pair) == .offer([169, 254, 5, 2]) && ask(request(type: 1, mac: second), on: pair) == nil)
+        book = LeaseBook()
+        for n in 0..<UInt8(LeaseBook.limit) { precondition(ask(request(type: 1, mac: [0xc8, 0x3d, 0xfc, 0, 0, n])) != nil) }
+        precondition(Set(book.leases.values).count == LeaseBook.limit && ask(discoverData) == nil)
+        let offer = DHCP.reply(to: discover, with: .offer(one), on: link)
         precondition(offer.count == 300 && offer[0] == 2 && Array(offer[4..<8]) == Array(discoverData[4..<8]))
-        precondition(Array(offer[16..<20]) == offered && Array(offer[20..<24]) == link.address)
+        precondition(Array(offer[16..<20]) == one && Array(offer[20..<24]) == link.address)
         precondition(DHCP.parse(offer) == nil)
         let offeredOptions = options(offer)
         precondition(offeredOptions[53] == [2] && offeredOptions[54] == link.address &&
-                     offeredOptions[1] == link.netmask && offeredOptions[51] == [0, 0, 0x0e, 0x10] &&
-                     offeredOptions[3] == link.address && offeredOptions[28] == link.broadcast)
-        let requestData = request(type: 3)
-        guard let renew = DHCP.parse(requestData) else { fatalError("request did not parse") }
-        let ack = DHCP.reply(to: renew, type: 5, server: link.address, offered: offered,
-                             mask: link.netmask, broadcast: link.broadcast)
-        precondition(options(ack)[53] == [5] && Array(ack[16..<20]) == offered)
-        print("PASS — direct-link lease eligibility, SP-16 DHCP offer and acknowledgement")
+                     offeredOptions[1] == link.netmask && offeredOptions[51] == [0, 0, 0x02, 0x58] &&
+                     offeredOptions[3] == nil && offeredOptions[28] == link.broadcast)
+        let ack = DHCP.reply(to: discover, with: .ack(one), on: link)
+        precondition(options(ack)[53] == [5] && Array(ack[16..<20]) == one)
+        let refusal = DHCP.reply(to: discover, with: .refuse, on: link)
+        precondition(options(refusal) == [53: [6], 54: link.address] && Array(refusal[16..<24]).allSatisfy { $0 == 0 })
+        // A request is matched to the port it arrived on.
+        let receiver = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
+        defer { Darwin.close(receiver) }
+        var on: Int32 = 1, address = sockaddr_in(), length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        address.sin_len = UInt8(length)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = INADDR_LOOPBACK.bigEndian
+        withUnsafeMutablePointer(to: &address) { storage in
+            storage.withMemoryRebound(to: sockaddr.self, capacity: 1) { raw in
+                precondition(setsockopt(receiver, IPPROTO_IP, IP_RECVPKTINFO, &on, 4) == 0)
+                precondition(Darwin.bind(receiver, raw, length) == 0 && getsockname(receiver, raw, &length) == 0)
+                precondition(sendto(receiver, discoverData, discoverData.count, 0, raw, length) == discoverData.count)
+            }
+        }
+        let arrived = PacketInfo.receive(receiver)
+        precondition(arrived?.0 == discoverData && arrived?.1 == if_nametoindex("lo0"))
+        print("PASS — direct-link lease: wired ports, one address per SP-16, other clients and servers left alone, offer, acknowledgement and refusal")
+        checkLeaseServer(discoverData, other: request(type: 1, mac: [0xb8, 0x27, 0xeb, 1, 2, 3]))
+    }
+
+    // The server itself, on this Mac's own network port with unprivileged UDP
+    // ports. It opens once the link has settled, answers on that port, ignores
+    // another maker's device, and closes when the link goes.
+    static func checkLeaseServer(_ discover: [UInt8], other: [UInt8]) {
+        let serverPort: UInt16 = 53067, clientPort: UInt16 = 53068
+        var head: UnsafeMutablePointer<ifaddrs>?
+        precondition(getifaddrs(&head) == 0)
+        defer { freeifaddrs(head) }
+        let wanted = UInt32(IFF_UP | IFF_RUNNING | IFF_BROADCAST)
+        let name = sequence(first: head!, next: { $0.pointee.ifa_next }).first {
+            $0.pointee.ifa_addr?.pointee.sa_family == sa_family_t(AF_INET) && $0.pointee.ifa_flags & wanted == wanted
+        }.map { String(cString: $0.pointee.ifa_name) }
+        let client = Darwin.socket(AF_INET, SOCK_DGRAM, 0)
+        defer { Darwin.close(client) }
+        var on: Int32 = 1, address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = clientPort.bigEndian
+        let bound = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(client, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+        }
+        setsockopt(client, SOL_SOCKET, SO_BROADCAST, &on, 4)
+        setsockopt(client, IPPROTO_IP, IP_RECVPKTINFO, &on, 4)
+        var patience = timeval(tv_sec: 0, tv_usec: 300_000)
+        setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &patience, socklen_t(MemoryLayout<timeval>.size))
+        let index = name.map { if_nametoindex($0) } ?? 0
+        func ask(_ packet: [UInt8], port: UInt16 = serverPort) -> ([UInt8], UInt32)? {
+            PacketInfo.broadcast(client, packet, port: port, on: index)
+            return PacketInfo.receive(client)
+        }
+        guard bound == 0, index != 0, ask([1], port: clientPort)?.0 == [1] else {
+            print("SKIP — address server: no network port here returns its own broadcasts")
+            return
+        }
+        let link = LinkInterface(name: name!, index: index, address: [169, 254, 251, 11], netmask: [255, 255, 0, 0])
+        let lock = NSLock()
+        var links: [LinkInterface] = []
+        func plug(_ next: [LinkInterface]) { lock.withLock { links = next } }
+        let server = LeaseServer(port: serverPort, clientPort: clientPort, links: { lock.withLock { links } },
+                                 wired: { [link.name] }, note: { _ in })
+        func answers(within seconds: TimeInterval) -> [UInt8]? {
+            let end = ProcessInfo.processInfo.systemUptime + seconds
+            while ProcessInfo.processInfo.systemUptime < end {
+                if let (packet, port) = ask(discover) { precondition(port == index); return packet }
+            }
+            return nil
+        }
+        precondition(ask(discover) == nil)
+        plug([link])
+        let offer = answers(within: 6)
+        precondition(offer?.count == 300 && offer?[0] == 2 && offer?[16] == 169 && offer?[17] == 254)
+        precondition(ask(other) == nil && ask(discover)?.0 == offer)
+        plug([])
+        Thread.sleep(forTimeInterval: 1.4)
+        while PacketInfo.receive(client) != nil {}
+        precondition(ask(discover) == nil)
+        withExtendedLifetime(server) {}
+        print("PASS — address server: opens on a settled direct link, answers the SP-16 on that port, closes with it")
+    }
+
+    // The audio stops by itself and the SP-16 comes back at once, sooner than
+    // its place in the list runs out. Then Stop, and another return.
+    @MainActor static func checkReturn(_ b: Bridge, sender: ControlPort, unit: Sampler, mac: Sampler, home: URL) async throws {
+        let hello = Discovery.word + " SP16 " + unit.id, key = "00112233aabbccdd"
+        func wait(_ seconds: Double, until done: () -> Bool) async throws -> Bool {
+            let end = ProcessInfo.processInfo.systemUptime + seconds
+            while !done() && ProcessInfo.processInfo.systemUptime < end { try await Task.sleep(nanoseconds: 50_000_000) }
+            return done()
+        }
+        while sender.read() != nil {}
+        b.route.unit = nil
+        b.route.input = .auto
+        sender.send(hello, to: mac)
+        guard try await wait(5, until: { b.running && b.route.unit == unit }) else { fatalError("Not connected \(b.message)") }
+        // The key arrives once the audio device is ready.
+        var answered = false
+        for _ in 0..<100 where !answered {
+            while let (text, _, _) = sender.read() { if text == Discovery.word + " SELECT " + unit.id { answered = true } }
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+        precondition(answered)
+        sender.send(Discovery.word + " OFFER " + unit.id + " " + key, to: mac)
+        let source = Process()
+        source.executableURL = home.appendingPathComponent("protocol/tx/driftnet-tx")
+        source.arguments = ["-g", "127.0.0.1", "-p", "5004", "-s", "-d", "3", "-B", "-N", "-R", "-P"]
+        try source.run()
+        defer { if source.isRunning { source.terminate() } }
+        guard try await wait(5, until: { b.receiving }) else { fatalError("No audio \(b.message)") }
+        guard try await wait(14, until: { !b.running }) else { fatalError("Still running after the audio stopped") }
+        precondition(b.route.unit == nil && b.message.contains("reconnects"))
+        sender.send(hello, to: mac)
+        guard try await wait(3, until: { b.running && b.route.unit == unit }) else { fatalError("Did not reconnect \(b.message)") }
+        print("PASS — reconnected as soon as the SP-16 returned")
+        b.stopByUser()
+        guard try await wait(7, until: { b.samplers.isEmpty && b.route.unit == nil }) else { fatalError("Still listed") }
+        sender.send(hello, to: mac)
+        guard try await wait(3, until: { b.route.unit == unit }) else { fatalError("Not found again") }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        precondition(!b.running && b.canStart)
+        print("PASS — stayed stopped after Stop when the SP-16 returned, ready for Start")
     }
 
     // Check the driver advice and run the real removal script, through the
@@ -355,7 +508,55 @@ import AppKit
         print("PASS — stereo preview, explicit start, mix, 16 stereo solos and separate 16-, 22- and 40-channel routes, dry input preview")
     }
 
+    // One of two SP-16s drops out: DriftNet waits for that one.
+    @MainActor static func checkDropout(_ b: Bridge) {
+        let first = Sampler(id: "0000000000000000", ip: "169.254.43.150", port: 52167)
+        let second = Sampler(id: "1111111111111111", ip: "169.254.43.151", port: 52167)
+        // A restart gives it a new ID, a new lease a new address, or both.
+        let restarted = Sampler(id: "2222222222222222", ip: first.ip, port: 40000)
+        let readdressed = Sampler(id: first.id, ip: "169.254.9.8", port: 52167)
+        let moved = Sampler(id: "3333333333333333", ip: "169.254.9.9", port: 40000)
+        b.route.mode = .preview
+        func appears(_ units: [Sampler]) -> Sampler? {
+            b.route.unit = nil
+            b.samplers = units
+            b.autoSelectIfPossible()
+            return b.route.unit
+        }
+        precondition(appears([first, second]) == nil && appears([first]) == first)
+        // However routing ends (lost, refused, no audio, Stop), the other one is no substitute.
+        for end in [{ b.stop(lost: true) }, { b.stop() }, { b.stopByUser() }] {
+            b.samplers = [first, second]
+            b.select(first)
+            b.running = true
+            end()
+            precondition(appears([second]) == nil && appears([second, moved]) == moved)
+            precondition(appears([restarted, second]) == restarted && appears([second, readdressed]) == readdressed)
+        }
+        precondition(b.stopped)
+        // The user's own choice counts from then on.
+        b.samplers = [first, second]
+        b.route.unit = nil
+        b.select(second)
+        precondition(!b.stopped && appears([second]) == second)
+        // A new address that shows up before the silence counts as lost.
+        b.samplers = [first, second]
+        b.route.unit = nil
+        b.select(first)
+        b.running = true
+        b.remember()
+        b.samplers = [first, second, moved]
+        b.stop(lost: true)
+        precondition(appears([second, moved]) == moved)
+        b.stopByUser()
+        b.choose(transport: .vban)
+        precondition(!b.stopped)
+        print("PASS — the SP-16 in use is picked up again, never another one in its place")
+    }
+
     @MainActor static func main() async throws {
+        // Keep the results so far if a check below stops the process.
+        setvbuf(stdout, nil, _IOLBF, 0)
         _ = NSApplication.shared
         checkDisplay()
         checkLease()
@@ -518,6 +719,7 @@ import AppKit
         settings.removeObject(forKey: "reserve")
         try await checkHistory()
         checkPreview(b, settings: settings)
+        checkDropout(Bridge(helper: helper, defaults: settings, local: true))
         checkDriver(home)
         let table = "16\t48000\tOther 16\n16\t48000\tOTHER 16\n16\t48000\tDriftNet SP-16\n"
         for name in ["Other 16", "OTHER 16", "DriftNet SP-16"] {
@@ -838,6 +1040,9 @@ import AppKit
         print("Restart callback ready in", restartMS, "ms")
         b.stop()
         print("PASS — selection, meter activity, stop and restart")
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--") }) {
+            try await checkReturn(b, sender: sender, unit: unit, mac: mac, home: home)
+        }
         if gap && report.under == 0 && report.overflow == 0 && report.late == 0 && report.catchup == 0 {
             print("PASS — no extra clock correction during the flow outage")
         } else {
